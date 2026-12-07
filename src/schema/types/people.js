@@ -1,36 +1,178 @@
 const {
   GraphQLObjectType,
   GraphQLNonNull,
+  GraphQLList,
   GraphQLID,
+  GraphQLInt,
   GraphQLString,
   GraphQLBoolean,
 } = require("graphql");
 const { models } = require("../../../database/models");
 const { FileType } = require("./files");
+const { canSeePersonal } = require("../../helpers/people");
+const { managerOf } = require("../../helpers/orgChart");
 
+const { User, File, EmployeeProfile, DepartmentMember, Department, EmergencyContact } = models;
+
+const str = { type: GraphQLString };
+const nnStr = { type: new GraphQLNonNull(GraphQLString) };
+const nnBool = { type: new GraphQLNonNull(GraphQLBoolean) };
+const nnId = { type: new GraphQLNonNull(GraphQLID) };
+const list = (t) => new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(t)));
 const iso = (field) => ({ type: GraphQLString, resolve: (r) => r[field]?.toISOString() ?? null });
+
+// Only for the person themselves and HR; null for anyone else
+const personal = (type, resolve) => ({
+  type,
+  async resolve(user, args, context) {
+    const ctx = await context();
+    return canSeePersonal(ctx, user.id) ? resolve(user, args, ctx) : null;
+  },
+});
+
+const profileOf = (user) => user.profile ?? EmployeeProfile.findOne({ where: { user_id: user.id } });
+
+const JobType = new GraphQLObjectType({
+  name: "Job",
+  description: "Job details: everyone in the company sees these",
+  fields: () => Object.fromEntries(EmployeeProfile.JOB_FIELDS.map((f) => [f, str])),
+});
+
+const ProfileType = new GraphQLObjectType({
+  name: "EmployeeProfile",
+  description: "Job and personal details: only the person and HR see these",
+  fields: () => ({
+    ...Object.fromEntries([...EmployeeProfile.JOB_FIELDS, ...EmployeeProfile.PERSONAL_FIELDS].map((f) => [f, str])),
+    updatedAt: iso("updatedAt"),
+  }),
+});
+
+const EmergencyContactType = new GraphQLObjectType({
+  name: "EmergencyContact",
+  fields: () => ({
+    id: nnId,
+    name: nnStr,
+    relationship: nnStr,
+    phone: nnStr,
+    alt_phone: str,
+    email: str,
+    address: str,
+    is_primary: nnBool,
+  }),
+});
+
+const MembershipType = new GraphQLObjectType({
+  name: "DepartmentMembership",
+  fields: () => ({
+    department: { type: new GraphQLNonNull(DepartmentType), resolve: (m) => m.Department ?? Department.findByPk(m.department_id) },
+    user: { type: new GraphQLNonNull(UserType), resolve: (m) => m.User ?? User.findByPk(m.user_id) },
+    is_lead: nnBool,
+    is_primary: nnBool,
+  }),
+});
 
 const UserType = new GraphQLObjectType({
   name: "User",
   fields: () => ({
-    id: { type: new GraphQLNonNull(GraphQLID) },
-    email: { type: new GraphQLNonNull(GraphQLString) },
-    first_name: { type: new GraphQLNonNull(GraphQLString) },
-    last_name: { type: new GraphQLNonNull(GraphQLString) },
-    full_name: { type: new GraphQLNonNull(GraphQLString), resolve: (u) => u.fullName() },
-    role: { type: new GraphQLNonNull(GraphQLString) },
-    status: { type: new GraphQLNonNull(GraphQLString) },
-    is_hr: { type: new GraphQLNonNull(GraphQLBoolean), resolve: (u) => u.isHR() },
-    employee_number: { type: GraphQLString },
-    theme: { type: GraphQLString },
-    email_verified: { type: new GraphQLNonNull(GraphQLBoolean), resolve: (u) => !!u.email_verified_at },
+    id: nnId,
+    email: nnStr,
+    first_name: nnStr,
+    last_name: nnStr,
+    full_name: { ...nnStr, resolve: (u) => u.fullName() },
+    initials: { ...nnStr, resolve: (u) => `${u.first_name[0] ?? ""}${u.last_name[0] ?? ""}`.toUpperCase() },
+    role: nnStr,
+    status: nnStr,
+    is_hr: { ...nnBool, resolve: (u) => u.isHR() },
+    employee_number: str,
+    theme: str,
+    email_verified: { ...nnBool, resolve: (u) => !!u.email_verified_at },
     avatar: {
       type: FileType,
-      resolve: (u) => (u.avatar_file_id ? models.File.findByPk(u.avatar_file_id) : null),
+      resolve: (u) => (u.avatar_file_id ? File.findByPk(u.avatar_file_id) : null),
     },
-    last_login_at: iso("last_login_at"),
+    job: { type: new GraphQLNonNull(JobType), resolve: async (u) => (await profileOf(u)) ?? {} },
+    departments: {
+      type: list(MembershipType),
+      resolve: (u) =>
+        DepartmentMember.findAll({
+          where: { user_id: u.id },
+          include: [Department],
+          order: [["is_primary", "DESC"], [Department, "name", "ASC"]],
+        }),
+    },
+    manager: {
+      type: UserType,
+      description: "The lead of their main department (or the one above, if they lead it)",
+      resolve: async (u) => {
+        const id = await managerOf(u.id);
+        return id ? User.findByPk(id) : null;
+      },
+    },
+    profile: personal(ProfileType, async (u) => (await profileOf(u)) ?? {}),
+    emergency_contacts: personal(new GraphQLList(new GraphQLNonNull(EmergencyContactType)), (u) =>
+      EmergencyContact.findAll({ where: { user_id: u.id }, order: [["is_primary", "DESC"], ["createdAt", "ASC"]] }),
+    ),
+    last_login_at: personal(GraphQLString, (u) => u.last_login_at?.toISOString() ?? null),
     createdAt: iso("createdAt"),
   }),
 });
 
-module.exports = { UserType };
+const DepartmentType = new GraphQLObjectType({
+  name: "Department",
+  fields: () => ({
+    id: nnId,
+    name: nnStr,
+    description: str,
+    parent_id: { type: GraphQLID },
+    parent: { type: DepartmentType, resolve: (d) => (d.parent_id ? Department.findByPk(d.parent_id) : null) },
+    lead: {
+      type: UserType,
+      resolve: async (d) => {
+        const m = await DepartmentMember.findOne({ where: { department_id: d.id, is_lead: true }, include: [User] });
+        return m?.User ?? null;
+      },
+    },
+    member_count: {
+      type: new GraphQLNonNull(GraphQLInt),
+      resolve: (d) => DepartmentMember.count({ where: { department_id: d.id } }),
+    },
+    members: {
+      type: list(MembershipType),
+      resolve: (d) =>
+        DepartmentMember.findAll({
+          where: { department_id: d.id },
+          include: [{ model: User, where: { status: ["active", "invited"] } }],
+          order: [["is_lead", "DESC"], [User, "first_name", "ASC"], [User, "last_name", "ASC"]],
+        }),
+    },
+  }),
+});
+
+const PeoplePageType = new GraphQLObjectType({
+  name: "PeoplePage",
+  fields: () => ({
+    total: { type: new GraphQLNonNull(GraphQLInt) },
+    items: { type: list(UserType) },
+  }),
+});
+
+const CelebrationType = new GraphQLObjectType({
+  name: "Celebration",
+  fields: () => ({
+    user: { type: new GraphQLNonNull(UserType) },
+    kind: { ...nnStr, description: "birthday or anniversary" },
+    date: { ...nnStr, description: "The day it falls on next (YYYY-MM-DD)" },
+    years: { type: GraphQLInt, description: "Anniversaries: years at the company" },
+  }),
+});
+
+module.exports = {
+  UserType,
+  JobType,
+  ProfileType,
+  EmergencyContactType,
+  MembershipType,
+  DepartmentType,
+  PeoplePageType,
+  CelebrationType,
+};

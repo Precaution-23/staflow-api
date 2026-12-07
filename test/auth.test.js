@@ -1,6 +1,6 @@
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const { resetDb, unique, startServer } = require("./helpers");
+const { resetDb, unique, startServer, waitForEmail } = require("./helpers");
 const { sequelize, models } = require("../database/models");
 const tenancy = require("../src/utils/tenancy");
 const auth = require("../src/helpers/auth");
@@ -17,9 +17,8 @@ const REFRESH = `mutation ($t: String!) { refreshSession(refresh_token: $t) { ${
 const ME = `{ me { id email full_name } company { name } }`;
 
 // Pulls the token out of the last email of this kind to this address
-const linkToken = (to, key) => {
-  const mail = [...outbox].reverse().find((m) => m.to === to && m.key === key);
-  assert.ok(mail, `no ${key} email to ${to}`);
+const linkToken = async (to, key) => {
+  const mail = await waitForEmail(to, key);
   return mail.vars.button.url.split(/token=|invite\//).pop();
 };
 
@@ -52,7 +51,7 @@ test("sign-up makes the company and owner, picks a free slug and sends a confirm
   assert.equal(me.data.me.email, one.email);
   assert.equal(me.data.company.name, "Acme Ghana Ltd");
 
-  const token = linkToken(one.email, "verifyEmail");
+  const token = await linkToken(one.email, "verifyEmail");
   const verified = await api.gql(`mutation ($t: String!) { verifyEmail(token: $t) }`, { t: token });
   assert.equal(verified.data.verifyEmail, true);
   const after = await api.gql(`{ me { email_verified } }`, {}, one.access_token);
@@ -125,7 +124,7 @@ test("HR invites people; they join with the link, in the company's colours", asy
   assert.equal(mail.from.name, "Acme Ghana Ltd HR");
   assert.match(mail.subject, /Ama Owusu invited you to Acme Ghana Ltd/);
   assert.match(mail.html, /background:#be123c/);
-  const token = linkToken(email, "invite");
+  const token = await linkToken(email, "invite");
 
   const invitation = await api.gql(`query ($t: String!) { invitation(token: $t) { email expired inviter_name company { name brand_color } } }`, { t: token });
   assert.deepEqual(invitation.data.invitation, {
@@ -161,9 +160,9 @@ test("invites are checked one by one, and resending replaces the link", async ()
 
   const ok = await api.gql(INVITE, { i: [{ email: dup, first_name: "A", last_name: "B", role: "hr_admin" }] }, s.access_token);
   const id = ok.data.inviteUsers[0].id;
-  const oldToken = linkToken(dup, "invite");
+  const oldToken = await linkToken(dup, "invite");
   await api.gql(`mutation ($id: ID!) { resendInvite(user_id: $id) { id } }`, { id }, s.access_token);
-  const newToken = linkToken(dup, "invite");
+  const newToken = await linkToken(dup, "invite");
   assert.notEqual(oldToken, newToken);
   assert.match((await api.gql(ACCEPT, { t: oldToken, p: "a fine password" })).errors[0].message, /expired/);
   const joined = await api.gql(ACCEPT, { t: newToken, p: "a fine password" });
@@ -175,7 +174,7 @@ test("forgot password: no hint who has an account; the link resets and signs out
   const FORGOT = `mutation ($e: String!) { forgotPassword(email: $e) }`;
   assert.equal((await api.gql(FORGOT, { e: `ghost-${unique()}@example.com` })).data.forgotPassword, true);
   assert.equal((await api.gql(FORGOT, { e: s.email })).data.forgotPassword, true);
-  const token = linkToken(s.email, "resetPassword");
+  const token = await linkToken(s.email, "resetPassword");
 
   const RESET = `mutation ($t: String!, $p: String!) { resetPassword(token: $t, password: $p) { access_token } }`;
   assert.ok((await api.gql(RESET, { t: token, p: "a brand new one" })).data.resetPassword.access_token);
@@ -189,7 +188,7 @@ test("turning an account off signs them out and blocks sign-in; owners are prote
   const s = await signUp();
   const email = `ama-${unique()}@example.com`;
   const inv = await api.gql(INVITE, { i: [{ email, first_name: "Ama", last_name: "Boateng" }] }, s.access_token);
-  const joined = await api.gql(ACCEPT, { t: linkToken(email, "invite"), p: "ama's password" });
+  const joined = await api.gql(ACCEPT, { t: await linkToken(email, "invite"), p: "ama's password" });
   const staff = joined.data.acceptInvite;
 
   const SET = `mutation ($id: ID!, $s: String!) { setUserStatus(user_id: $id, status: $s) { status } }`;
@@ -206,7 +205,7 @@ test("ownership can be handed over", async () => {
   const s = await signUp();
   const email = `next-${unique()}@example.com`;
   const inv = await api.gql(INVITE, { i: [{ email, first_name: "Next", last_name: "Owner" }] }, s.access_token);
-  await api.gql(ACCEPT, { t: linkToken(email, "invite"), p: "next owner pass" });
+  await api.gql(ACCEPT, { t: await linkToken(email, "invite"), p: "next owner pass" });
   const res = await api.gql(`mutation ($id: ID!) { transferOwnership(user_id: $id) { role } }`, { id: inv.data.inviteUsers[0].id }, s.access_token);
   assert.equal(res.data.transferOwnership.role, "owner");
   const me = await api.gql(`{ me { role } }`, {}, s.access_token);

@@ -7,6 +7,7 @@ const {
 const { UserType } = require("../../types/people");
 const auth = require("../../../helpers/auth");
 const { sendInvite } = require("../../../helpers/invites");
+const { assignEmployeeNumber } = require("../../../helpers/companies");
 const RequestError = require("../../../utils/RequestError");
 const { sequelize, models } = require("../../../../database/models");
 
@@ -51,22 +52,24 @@ module.exports = {
     }
     if (errors.length) throw new RequestError(errors);
 
-    const users = await sequelize.transaction(async (transaction) =>
-      Promise.all(
-        invites.map((invite) =>
-          models.User.create(
-            {
-              email: invite.email,
-              first_name: invite.first_name.trim().substring(0, 80),
-              last_name: invite.last_name.trim().substring(0, 80),
-              role: invite.role || "employee",
-              status: "invited",
-            },
-            { transaction },
-          ),
-        ),
-      ),
-    );
+    const users = await sequelize.transaction(async (transaction) => {
+      const created = [];
+      for (const invite of invites) {
+        const user = await models.User.create(
+          {
+            email: invite.email,
+            first_name: invite.first_name.trim().substring(0, 80),
+            last_name: invite.last_name.trim().substring(0, 80),
+            role: invite.role || "employee",
+            status: "invited",
+          },
+          { transaction },
+        );
+        await assignEmployeeNumber(user, transaction);
+        created.push(user);
+      }
+      return created;
+    });
     for (const user of users) await sendInvite(user, ctx.company, ctx.user);
     return users;
   },

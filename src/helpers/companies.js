@@ -7,13 +7,21 @@ const { Company, User } = models;
 const slugify = (name) =>
   `${name ?? ""}`
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .substring(0, 50) || "company";
 
+// Paths in the web app a company slug can't take
+const RESERVED_SLUGS = new Set([
+  "login", "signup", "sign-up", "signin", "sign-in", "invite", "verify-email", "forgot-password",
+  "reset-password", "api", "admin", "app", "www", "help", "support", "settings", "people",
+  "departments", "dashboard", "profile", "staflow", "files", "graphql", "setup", "billing",
+]);
+
 const slugTaken = async (slug) => {
+  if (RESERVED_SLUGS.has(slug)) return true;
   const [[row]] = await sequelize.query("SELECT staflow_slug_taken(:slug) AS taken", {
     replacements: { slug },
   });
@@ -51,8 +59,44 @@ async function createCompany(companyValues, ownerValues) {
       { ...ownerValues, company_id: id, role: "owner" },
       { transaction },
     );
+    await assignEmployeeNumber(owner, transaction);
     return { company, owner };
   });
 }
 
-module.exports = { slugify, freeSlug, slugTaken, createCompany };
+// 👉 Employee numbers: prefix + padded counter, e.g. ACM-0007
+
+const formatEmployeeNumber = (prefix, padding, n) => `${prefix ?? ""}${`${n}`.padStart(padding, "0")}`;
+
+/**
+ * Gives a person the company's next employee number, skipping any already
+ * taken (HR can set numbers by hand). Runs as the company.
+ */
+async function assignEmployeeNumber(user, transaction) {
+  for (let tries = 0; tries < 50; tries += 1) {
+    const [[row]] = await sequelize.query(
+      `UPDATE companies SET employee_number_next = employee_number_next + 1
+        WHERE id = :id
+        RETURNING employee_number_next - 1 AS n, employee_number_prefix AS prefix, employee_number_padding AS padding`,
+      { replacements: { id: user.company_id }, transaction },
+    );
+    if (!row) return null;
+    const number = formatEmployeeNumber(row.prefix, row.padding, row.n);
+    const taken = await User.count({ where: { employee_number: number }, transaction });
+    if (!taken) {
+      await user.update({ employee_number: number }, { transaction });
+      return number;
+    }
+  }
+  return null;
+}
+
+module.exports = {
+  RESERVED_SLUGS,
+  slugify,
+  freeSlug,
+  slugTaken,
+  createCompany,
+  formatEmployeeNumber,
+  assignEmployeeNumber,
+};

@@ -4,9 +4,12 @@ const stampCompany = require("../stampCompany");
 
 module.exports = (sequelize, DataTypes) => {
   class User extends Model {
-    static associate({ Company, File }) {
+    static associate({ Company, File, EmployeeProfile, DepartmentMember, EmergencyContact }) {
       User.belongsTo(Company, { foreignKey: "company_id" });
       User.belongsTo(File, { as: "avatar", foreignKey: "avatar_file_id", constraints: false });
+      User.hasOne(EmployeeProfile, { as: "profile", foreignKey: "user_id" });
+      User.hasMany(DepartmentMember, { as: "memberships", foreignKey: "user_id" });
+      User.hasMany(EmergencyContact, { as: "emergencyContacts", foreignKey: "user_id" });
     }
 
     fullName() {
