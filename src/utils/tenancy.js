@@ -28,6 +28,17 @@ const runAs = (ctx, fn) => store.run({ ...ctx }, fn);
 // Runs fn with no company: tenant tables show nothing
 const runPublic = (fn) => store.run({}, fn);
 
+// For public operations that find out the company on the way (sign-in, a
+// token link, a company's sign-in page): switches the rest of the request
+// to it, so the fields GraphQL resolves afterwards (user, company, logo, …)
+// see its rows too. Outside a request it works like runAs.
+function switchTo(ctx, fn) {
+  const s = store.getStore();
+  if (!s) return runAs(ctx, fn);
+  Object.assign(s, ctx);
+  return fn();
+}
+
 function install(sequelize) {
   sequelize.addHook("afterPoolAcquire", async (connection) => {
     const id = `${companyId() ?? ""}`;
@@ -46,4 +57,4 @@ const setTransactionCompany = (sequelize, id, transaction) =>
     transaction,
   });
 
-module.exports = { current, companyId, runAs, runPublic, install, setTransactionCompany };
+module.exports = { current, companyId, runAs, runPublic, switchTo, install, setTransactionCompany };

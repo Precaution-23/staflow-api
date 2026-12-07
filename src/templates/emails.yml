@@ -1,0 +1,70 @@
+# StaFlow emails. Each is wrapped in `layout`, which carries the company's
+# logo, brand colour and footer (src/helpers/email.js). Variables are
+# HTML-escaped unless their name ends in _html (built by our own code).
+
+layout: |
+  <!DOCTYPE html>
+  <html>
+    <head>
+      <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <title>{{subject}}</title>
+    </head>
+    <body style="margin:0;padding:0;background:#f4f4f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#2f2b3d;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7;padding:32px 12px;">
+        <tr><td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;">
+            <tr><td style="height:6px;background:{{brand_color}};"></td></tr>
+            <tr><td style="padding:28px 32px 8px;">{{logo_html}}</td></tr>
+            <tr><td style="padding:8px 32px 28px;font-size:15px;line-height:1.6;">
+              {{content_html}}
+            </td></tr>
+            <tr><td style="padding:20px 32px;background:#fafafa;border-top:1px solid #eeeeee;font-size:12px;line-height:1.6;color:#6f6b7d;">
+              {{footer_html}}
+              <div style="margin-top:8px;">Sent by StaFlow for {{company_name}}.</div>
+            </td></tr>
+          </table>
+        </td></tr>
+      </table>
+    </body>
+  </html>
+
+button: |
+  <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;">
+    <tr><td style="border-radius:8px;background:{{brand_color}};">
+      <a href="{{url}}" style="display:inline-block;padding:12px 24px;color:#ffffff;font-weight:600;text-decoration:none;border-radius:8px;">{{label}}</a>
+    </td></tr>
+  </table>
+  <p style="font-size:12px;color:#6f6b7d;margin:0;">If the button doesn't work, copy this link into your browser:<br /><span style="word-break:break-all;">{{url}}</span></p>
+
+verifyEmail:
+  subject: Confirm your email for StaFlow
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Welcome to StaFlow! Please confirm your email address so we know it's really you.</p>
+    {{button_html}}
+    <p>This link works for 3 days.</p>
+
+invite:
+  subject: "{{inviter}} invited you to {{company_name}} on StaFlow"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{inviter}} has invited you to join <strong>{{company_name}}</strong> on StaFlow, where you'll find your profile, time off, documents and more.</p>
+    {{welcome_html}}
+    {{button_html}}
+    <p>This invitation works for 7 days. If it runs out, ask {{inviter}} to send a new one.</p>
+
+resetPassword:
+  subject: Reset your StaFlow password
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Someone (hopefully you) asked to reset the password for your StaFlow account at {{company_name}}.</p>
+    {{button_html}}
+    <p>This link works for 1 hour. If you didn't ask for this, you can ignore this email: your password stays the same.</p>
+
+passwordChanged:
+  subject: Your StaFlow password was changed
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>The password for your StaFlow account at {{company_name}} was just changed, and you've been signed out everywhere else.</p>
+    <p>If this wasn't you, reset your password straight away and let {{company_name}}'s HR team know.</p>

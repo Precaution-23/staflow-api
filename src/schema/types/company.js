@@ -1,0 +1,117 @@
+const {
+  GraphQLObjectType,
+  GraphQLNonNull,
+  GraphQLID,
+  GraphQLInt,
+  GraphQLString,
+  GraphQLBoolean,
+  GraphQLList,
+} = require("graphql");
+const { models } = require("../../../database/models");
+const { FileType } = require("./files");
+const { UserType } = require("./people");
+
+const file = (field) => ({
+  type: FileType,
+  resolve: (c) => (c[field] ? models.File.findByPk(c[field]) : null),
+});
+const str = { type: GraphQLString };
+const nnStr = { type: new GraphQLNonNull(GraphQLString) };
+const nnBool = { type: new GraphQLNonNull(GraphQLBoolean) };
+const nnInt = { type: new GraphQLNonNull(GraphQLInt) };
+
+// What anyone may see about a company: enough to show its sign-in page
+// and invitations in its colours
+const brandingFields = () => ({
+  name: nnStr,
+  slug: nnStr,
+  brand_color: nnStr,
+  brand_color_dark: nnStr,
+  logo: file("logo_file_id"),
+  icon: file("icon_file_id"),
+  favicon: file("favicon_file_id"),
+  login_background: nnStr,
+  login_photo: file("login_photo_file_id"),
+  welcome_message: str,
+  default_theme: nnStr,
+});
+
+const PublicCompanyType = new GraphQLObjectType({
+  name: "PublicCompany",
+  description: "A company's name and branding, for pages before sign-in",
+  fields: brandingFields,
+});
+
+const CompanyType = new GraphQLObjectType({
+  name: "Company",
+  fields: () => ({
+    id: { type: new GraphQLNonNull(GraphQLID) },
+    ...brandingFields(),
+    legal_name: str,
+    status: nnStr,
+    trial_ends_at: { type: GraphQLString, resolve: (c) => c.trial_ends_at?.toISOString() ?? null },
+    setup_completed: { ...nnBool, resolve: (c) => !!c.setup_completed_at },
+    country: nnStr,
+    timezone: nnStr,
+    currency: nnStr,
+    date_format: nnStr,
+    week_start: nnInt,
+    employee_number_prefix: nnStr,
+    employee_number_padding: nnInt,
+    show_birthdays: nnBool,
+    show_anniversaries: nnBool,
+    email_footer: str,
+    reply_to_email: str,
+  }),
+});
+
+const AuthPayloadType = new GraphQLObjectType({
+  name: "AuthPayload",
+  description: "A session: send access_token as a Bearer token; swap refresh_token for a new session with refreshSession",
+  fields: () => ({
+    access_token: nnStr,
+    refresh_token: nnStr,
+    expires_in: { ...nnInt, description: "Seconds the access token works for" },
+    user: { type: new GraphQLNonNull(UserType) },
+    company: {
+      type: new GraphQLNonNull(CompanyType),
+      resolve: (p) => p.company ?? models.Company.findByPk(p.user.company_id),
+    },
+  }),
+});
+
+const BrandColorsType = new GraphQLObjectType({
+  name: "BrandColors",
+  fields: () => ({
+    color: { ...nnStr, description: "What will be used: the chosen colour, darkened if white text wasn't readable on it" },
+    dark: { ...nnStr, description: "The version used in dark mode" },
+    adjusted: { ...nnBool, description: "The chosen colour was darkened" },
+  }),
+});
+
+const BrandPresetType = new GraphQLObjectType({
+  name: "BrandPreset",
+  fields: () => ({ name: nnStr, color: nnStr }),
+});
+
+const InvitationType = new GraphQLObjectType({
+  name: "Invitation",
+  fields: () => ({
+    email: nnStr,
+    first_name: nnStr,
+    last_name: nnStr,
+    inviter_name: str,
+    expired: { ...nnBool, description: "Ask HR for a new invitation" },
+    company: { type: new GraphQLNonNull(PublicCompanyType) },
+  }),
+});
+
+module.exports = {
+  PublicCompanyType,
+  CompanyType,
+  AuthPayloadType,
+  BrandColorsType,
+  BrandPresetType,
+  InvitationType,
+  GraphQLList,
+};

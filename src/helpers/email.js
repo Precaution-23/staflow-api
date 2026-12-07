@@ -1,0 +1,109 @@
+const fs = require("fs");
+const path = require("path");
+const yaml = require("js-yaml");
+const nodemailer = require("nodemailer");
+const { models } = require("../../database/models");
+const storage = require("../utils/storage");
+
+// Sends StaFlow emails in the company's colours, with its logo and footer.
+// Templates are in src/templates/emails.yml.
+//
+// In tests nothing is sent: messages collect in `outbox`.
+
+const outbox = [];
+
+let transporter;
+const transport = () => {
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || "localhost",
+      port: Number(process.env.SMTP_PORT || 1025),
+      secure: Number(process.env.SMTP_PORT) === 465,
+      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined,
+    });
+  }
+  return transporter;
+};
+
+let templates;
+const loadTemplates = () => {
+  if (!templates || process.env.NODE_ENV === "development") {
+    templates = yaml.load(fs.readFileSync(path.join(__dirname, "../templates/emails.yml"), "utf-8"));
+  }
+  return templates;
+};
+
+const escapeHtml = (v) =>
+  `${v ?? ""}`
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+// Fills {{name}}: escaped, unless the name ends in _html
+const fill = (text, vars) =>
+  text.replace(/{{(\w+)}}/g, (_, key) => (key.endsWith("_html") ? `${vars[key] ?? ""}` : escapeHtml(vars[key])));
+
+const webUrl = (p = "") => `${(process.env.WEB_URL || "http://localhost:5180").replace(/\/+$/, "")}${p}`;
+
+// The company's logo, or its name in its colour
+async function logoHtml(company) {
+  const logo = company.logo_file_id ? await models.File.findByPk(company.logo_file_id) : null;
+  if (logo?.status === "ready") {
+    return `<img src="${escapeHtml(storage.publicUrl(logo.path))}" alt="${escapeHtml(company.name)}" style="max-height:44px;max-width:220px;display:block;" />`;
+  }
+  return `<div style="font-size:20px;font-weight:700;color:${escapeHtml(company.brand_color)};">${escapeHtml(company.name)}</div>`;
+}
+
+const button = (company, label, url) =>
+  fill(loadTemplates().button, { brand_color: company.brand_color, label, url });
+
+/**
+ * Sends one email. Runs as the company (its logo is one of its files).
+ * vars: the template's variables; `button: { label, url }` adds the button.
+ */
+async function sendEmail(company, to, key, vars = {}) {
+  const t = loadTemplates();
+  const template = t[key];
+  if (!template) throw new Error(`No email template "${key}"`);
+
+  const all = {
+    company_name: company.name,
+    brand_color: company.brand_color,
+    ...vars,
+    button_html: vars.button ? button(company, vars.button.label, vars.button.url) : "",
+  };
+  const subject = fill(template.subject, all).replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+  const body = fill(template.body, all);
+  const footer = company.email_footer
+    ? escapeHtml(company.email_footer).replace(/\r?\n/g, "<br />")
+    : "";
+  const html = fill(t.layout, {
+    ...all,
+    subject,
+    logo_html: await logoHtml(company),
+    footer_html: footer,
+    content_html: body,
+  });
+
+  const message = {
+    from: { name: `${company.name} HR`, address: process.env.MAIL_FROM_ADDRESS || "hello@staflow.app" },
+    to,
+    replyTo: company.reply_to_email || undefined,
+    subject,
+    html,
+  };
+
+  if (process.env.NODE_ENV === "test") {
+    outbox.push({ ...message, key, vars });
+    return;
+  }
+  await transport().sendMail(message);
+}
+
+// Sends without letting a failure affect the request
+const sendQuietly = (...args) =>
+  sendEmail(...args).catch((e) => console.error(`Email "${args[2]}" failed`, e.message));
+
+module.exports = { sendEmail, sendQuietly, outbox, webUrl, escapeHtml };
