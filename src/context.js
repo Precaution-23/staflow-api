@@ -1,0 +1,21 @@
+const { models } = require("../database/models");
+const tenancy = require("./utils/tenancy");
+
+const { User, Company } = models;
+
+// Who's calling. Resolvers that need a signed-in user call context();
+// public ones (sign-up, sign-in, a company's sign-in page) don't.
+// The token was already read by the server, which set the company for the
+// request, so these lookups only see that company's rows.
+async function signedIn() {
+  const auth = tenancy.current();
+  if (!auth?.userId) throw new Error("Please sign in");
+
+  const [user, company] = await Promise.all([User.findByPk(auth.userId), Company.findByPk(auth.companyId)]);
+  if (!user || !company || user.status !== "active") throw new Error("Please sign in");
+  if (company.status === "suspended") throw new Error("This company's StaFlow account is suspended");
+
+  return { user, company, isHR: user.isHR() };
+}
+
+module.exports = { signedIn };

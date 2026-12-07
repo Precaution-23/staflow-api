@@ -1,0 +1,44 @@
+{
+  "name": "staflow-api",
+  "version": "0.1.0",
+  "main": "src/index.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "nodemon src/index.js",
+    "start": "node src/index.js",
+    "db:setup": "node scripts/setupDb.js",
+    "migrate": "sequelize-cli db:migrate",
+    "migrate:undo": "sequelize-cli db:migrate:undo",
+    "test": "NODE_ENV=test node --test --test-concurrency=1 test/*.test.js"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  },
+  "dependencies": {
+    "@google-cloud/storage": "^9.0.0",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dompurify": "^3.5.1",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-graphql": "^0.12.0",
+    "express-rate-limit": "^8.7.5",
+    "graphql": "^17.1.0",
+    "graphql-type-json": "^0.3.2",
+    "helmet": "^8.3.0",
+    "js-yaml": "^5.5.1",
+    "jsdom": "^26",
+    "jsonwebtoken": "^9.0.3",
+    "lodash": "^4.18.1",
+    "moment": "^2.31.0",
+    "morgan": "^1.12.1",
+    "node-cron": "^4.6.0",
+    "nodemailer": "^10.6.4",
+    "pg": "^8.23.1",
+    "pg-hstore": "^2.3.4",
+    "sequelize": "^6.37.8",
+    "sequelize-cli": "^6.6.5",
+    "sharp": "^0.35.6"
+  }
+}
