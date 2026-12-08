@@ -9,7 +9,7 @@ module.exports = {
   args: { kind: { type: new GraphQLNonNull(GraphQLString), description: "logo, icon or login_photo" } },
   async resolve(_, { kind }, context) {
     const ctx = await context();
-    if (!ctx.isHR) throw new Error("Only HR can change branding");
+    ctx.need("company.branding", "change branding");
     const company = ctx.company;
     const columns = { logo: ["logo_file_id"], icon: ["icon_file_id", "favicon_file_id"], login_photo: ["login_photo_file_id"] }[kind];
     if (!columns) throw new Error("Choose logo, icon or login_photo");

@@ -46,8 +46,9 @@ const DOCUMENTS = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 
-// 👉 What each kind of upload allows. `who`: "hr" (owners and HR admins) or
-// "self_or_hr" (the person it belongs to, or HR). `image` sets how
+// 👉 What each kind of upload allows. `who`: "hr" (company files: people with
+// company.branding) or "self_or_hr" (the person it belongs to, or people
+// with people.private). `image` sets how
 // storeImage() resizes it.
 const UPLOAD_RULES = {
   logo: {
@@ -104,8 +105,8 @@ const ruleFor = (area) => {
 
 // Who may upload or read a file of this rule for this owner
 function allowed(ctx, rule, ownerId) {
-  if (ctx.isHR) return true;
-  if (rule.who === "self_or_hr") return Number(ownerId) === Number(ctx.user.id);
+  if (rule.who === "hr") return ctx.can("company.branding");
+  if (rule.who === "self_or_hr") return ctx.can("people.private") || Number(ownerId) === Number(ctx.user.id);
   return false;
 }
 

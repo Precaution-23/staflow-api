@@ -119,7 +119,7 @@ test("an SVG logo is cleaned of scripts and stored as a PNG", async () => {
   );
   const clean = sanitizeSvg(svg).toString();
   assert.doesNotMatch(clean, /script|onload|javascript/i);
-  const ctx = { user: a.owner, company: a.company, isHR: true };
+  const ctx = { user: a.owner, company: a.company, isOwner: true, can: () => true };
   const file = await tenancy.runAs({ companyId: a.company.id }, () =>
     storeImage(ctx, "logo", { file_name: "logo.svg", file_type: "image/svg+xml", data: svg.toString("base64") }),
   );
@@ -134,13 +134,13 @@ test("an icon makes a favicon too; employees can't change branding", async () =>
   const sharp = require("sharp");
   const png = await sharp({ create: { width: 600, height: 400, channels: 4, background: "#0ea5e9" } }).png().toBuffer();
   const input = { file_name: "icon.png", file_type: "image/png", data: png.toString("base64") };
-  const ctx = { user: a.owner, company: a.company, isHR: true };
+  const ctx = { user: a.owner, company: a.company, isOwner: true, can: () => true };
   const icon = await tenancy.runAs({ companyId: a.company.id }, () => storeImage(ctx, "icon", input));
   const meta = await sharp(await (await fetch(storage.publicUrl(icon.path))).arrayBuffer().then(Buffer.from)).metadata();
   assert.deepEqual([meta.width, meta.height], [256, 256]);
   assert.equal(icon.favicon.area, "favicon");
 
-  const staffCtx = { user: aStaff, company: a.company, isHR: false };
+  const staffCtx = { user: aStaff, company: a.company, isOwner: false, can: () => false };
   await assert.rejects(
     tenancy.runAs({ companyId: a.company.id }, () => storeImage(staffCtx, "logo", input)),
     /can't change/,

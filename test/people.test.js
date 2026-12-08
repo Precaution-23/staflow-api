@@ -70,7 +70,7 @@ test("company settings are checked, and only HR may change them", async () => {
     slug: "acme-hq",
   });
   const staff = await api.gql(`mutation { updateCompany(input: { name: "Mine now" }) { id } }`, {}, kofi().access_token);
-  assert.match(staff.errors[0].message, /Only HR/);
+  assert.match(staff.errors[0].message, /permission to change company settings/);
   const taken = await api.gql(`mutation { updateCompany(input: { slug: "${bolt.company.slug}" }) { id } }`, {}, hr());
   assert.match(taken.errors[0].message, /uses or has used that link/);
 });
@@ -128,7 +128,7 @@ test("profiles: personal details only for the person and HR; job details only HR
   assert.equal(mine.updateProfile.profile.personal_phone, "+233 24 123 4567");
 
   const title = await api.gql(UPDATE, { title: "CEO" }, kofi().access_token);
-  assert.match(title.errors[0].message, /Only HR can change job details/);
+  assert.match(title.errors[0].message, /permission to change job details/);
   ok(await api.gql(UPDATE, { id: kofi().user.id, title: "Accountant" }, hr()));
 
   const bad = await api.gql(UPDATE, { dob: "2020-31-31", phone: "call me" }, kofi().access_token);
@@ -186,7 +186,7 @@ test("departments: a tree, leads, main departments and who manages whom", async 
   assert.equal(ok(await api.gql(MANAGER, { id: k }, hr())).person.departments.length, 0);
 
   const staff = await api.gql(CREATE, { n: "Shadow IT" }, kofi().access_token);
-  assert.match(staff.errors[0].message, /Only HR/);
+  assert.match(staff.errors[0].message, /permission to change departments/);
 });
 
 test("another company's people and departments can't be reached by id", async () => {
@@ -238,10 +238,10 @@ test("celebrations: upcoming birthdays (no year) and work anniversaries, if the 
 
 test("an invite can put the person straight into a department, as their main one", async () => {
   const dept = ok(await api.gql(`mutation { createDepartment(name: "Invite Desk") { id } }`, {}, hr())).createDepartment.id;
-  const INV = `mutation ($i: [InviteInput!]!) { inviteUsers(invites: $i) { id role } }`;
+  const INV = `mutation ($i: [InviteInput!]!) { inviteUsers(invites: $i) { id roles { key } } }`;
   const email = `desk-${Date.now()}@example.com`;
-  const [person] = ok(await api.gql(INV, { i: [{ email, first_name: "Desk", last_name: "Hire", role: "hr_admin", department_id: dept }] }, hr())).inviteUsers;
-  assert.equal(person.role, "hr_admin");
+  const [person] = ok(await api.gql(INV, { i: [{ email, first_name: "Desk", last_name: "Hire", role_ids: [(await api.gql(`{ roles { id } }`, {}, hr())).data.roles[0].id], department_id: dept }] }, hr())).inviteUsers;
+  assert.deepEqual(person.roles, [{ key: "hr_admin" }]);
   const got = ok(await api.gql(`query ($id: ID!) { person(id: $id) { departments { department { name } is_primary } } }`, { id: person.id }, hr()));
   assert.deepEqual(got.person.departments, [{ department: { name: "Invite Desk" }, is_primary: true }]);
 

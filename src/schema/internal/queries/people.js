@@ -2,28 +2,29 @@ const { GraphQLNonNull, GraphQLString, GraphQLInt, GraphQLID } = require("graphq
 const { Op } = require("sequelize");
 const { PeoplePageType } = require("../../types/people");
 const { withDescendants } = require("../../../helpers/departments");
+const { seesEveryone } = require("../../../helpers/roles");
 const { sequelize, models } = require("../../../../database/models");
 
-const { User, EmployeeProfile, DepartmentMember } = models;
+const { User, EmployeeProfile, DepartmentMember, UserRole } = models;
 
 module.exports = {
   type: new GraphQLNonNull(PeoplePageType),
   description:
-    "The company's people, A to Z. Everyone sees active colleagues; HR also sees invited and turned-off accounts.",
+    "The company's people, A to Z. Everyone sees active colleagues; people who manage people also see invited and turned-off accounts.",
   args: {
     search: { type: GraphQLString, description: "Name, email, employee number or job title" },
     department_id: { type: GraphQLID, description: "Includes the departments under it" },
-    status: { type: GraphQLString, description: "HR only: active, invited or disabled; leave out for active and invited" },
-    role: { type: GraphQLString, description: "owner, hr_admin or employee" },
+    status: { type: GraphQLString, description: "For people who manage people: active, invited or disabled; leave out for active and invited" },
+    role_id: { type: GraphQLID, description: "People with this role; \"owner\" for the owner, \"none\" for people with no role" },
     limit: { type: GraphQLInt, defaultValue: 50 },
     offset: { type: GraphQLInt, defaultValue: 0 },
   },
   async resolve(_, args, context) {
     const ctx = await context();
     const where = {};
-    if (!ctx.isHR) where.status = "active";
+    if (!seesEveryone(ctx)) where.status = "active";
     else where.status = args.status ? args.status : ["active", "invited"];
-    if (args.role) where.role = args.role;
+
 
     const search = `${args.search ?? ""}`.trim();
     if (search) {
@@ -36,6 +37,14 @@ module.exports = {
         { "$profile.job_title$": like },
         sequelize.where(sequelize.fn("concat", sequelize.col("first_name"), " ", sequelize.col("last_name")), like),
       ];
+    }
+    const only = (ids) => (where[Op.and] = [...(where[Op.and] ?? []), { id: ids }]);
+    if (args.role_id === "owner") where.is_owner = true;
+    else if (args.role_id === "none") {
+      where.is_owner = false;
+      only({ [Op.notIn]: sequelize.literal("(SELECT user_id FROM user_roles)") });
+    } else if (args.role_id) {
+      only((await UserRole.findAll({ where: { role_id: args.role_id }, attributes: ["user_id"] })).map((r) => r.user_id));
     }
     if (args.department_id) {
       const ids = await withDescendants(args.department_id);

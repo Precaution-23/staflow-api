@@ -47,7 +47,7 @@ async function checkCompanyChanges(ctx, input) {
   }
   if (has("slug")) {
     const v = `${input.slug ?? ""}`.trim().toLowerCase();
-    if (ctx.user.role !== "owner") fail("slug", "Only the owner can change the sign-in link");
+    if (!ctx.isOwner) fail("slug", "Only the owner can change the sign-in link");
     else if (!/^[a-z0-9](?:-?[a-z0-9])*$/.test(v) || v.length < 3 || v.length > 50) {
       fail("slug", "Use 3 to 50 lowercase letters, numbers and single hyphens");
     } else if (RESERVED_SLUGS.has(v)) fail("slug", "That one is reserved. Try another.");

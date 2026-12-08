@@ -17,13 +17,14 @@ fieldArgs.marital_status.description = EmployeeProfile.MARITAL_STATUSES.join(" |
 module.exports = {
   type: new GraphQLNonNull(UserType),
   description:
-    "Changes profile details: only the fields sent change; send null or empty to clear one. Your own personal details, or anyone's (and job details) for HR.",
-  args: { user_id: { type: GraphQLID, description: "HR only; leave out for your own" }, ...fieldArgs },
+    "Changes profile details: only the fields sent change; send null or empty to clear one. Your own personal details; anyone's with people.private. Job details need people.edit.",
+  args: { user_id: { type: GraphQLID, description: "Someone else (people.private or people.edit); leave out for your own" }, ...fieldArgs },
   async resolve(_, args, context) {
     const ctx = await context();
-    const user = await targetPerson(ctx, args.user_id);
-    const jobChanges = EmployeeProfile.JOB_FIELDS.filter((f) => args[f] !== undefined);
-    if (!ctx.isHR && jobChanges.length) throw new Error("Only HR can change job details");
+    const user = await targetPerson(ctx, args.user_id, ["people.private", "people.edit"]);
+    const changing = (fields) => fields.some((f) => args[f] !== undefined);
+    if (changing(EmployeeProfile.JOB_FIELDS)) ctx.need("people.edit", "change job details");
+    if (user.id !== ctx.user.id && changing(EmployeeProfile.PERSONAL_FIELDS)) ctx.need("people.private", "change someone else's personal details");
 
     const profile = await EmployeeProfile.forUser(user.id);
     const { values, errors } = checkProfile({ ...args, current: profile });

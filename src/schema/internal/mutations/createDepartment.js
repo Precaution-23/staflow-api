@@ -14,7 +14,7 @@ module.exports = {
   },
   async resolve(_, args, context) {
     const ctx = await context();
-    if (!ctx.isHR) throw new Error("Only HR can change departments");
+    ctx.need("departments.manage", "change departments");
     const { values, errors } = await checkDepartment(args);
     if (errors.length) throw new RequestError(errors);
     return models.Department.create(values);

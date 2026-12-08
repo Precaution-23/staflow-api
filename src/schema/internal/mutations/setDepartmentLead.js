@@ -13,7 +13,7 @@ module.exports = {
   },
   async resolve(_, { department_id, user_id }, context) {
     const ctx = await context();
-    if (!ctx.isHR) throw new Error("Only HR can change departments");
+    ctx.need("departments.manage", "change departments");
     const { Department, DepartmentMember, User } = models;
     const department = await Department.findByPk(department_id);
     if (!department) throw new Error("Department not found");

@@ -15,7 +15,19 @@ async function signedIn() {
   if (!user || !company || user.status !== "active") throw new Error("Please sign in");
   if (company.status === "suspended") throw new Error("This company's StaFlow account is suspended");
 
-  return { user, company, isHR: user.isHR() };
+  const permissions = new Set(await user.permissions());
+  return {
+    user,
+    company,
+    isOwner: !!user.is_owner,
+    permissions,
+    // e.g. ctx.can("people.invite")
+    can: (key) => permissions.has(key),
+    // Throws "You don't have permission to …" unless they have it
+    need(key, doing) {
+      if (!permissions.has(key)) throw new Error(`You don't have permission to ${doing}`);
+    },
+  };
 }
 
 module.exports = { signedIn };

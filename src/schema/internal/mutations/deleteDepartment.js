@@ -8,7 +8,7 @@ module.exports = {
   args: { id: { type: new GraphQLNonNull(GraphQLID) } },
   async resolve(_, { id }, context) {
     const ctx = await context();
-    if (!ctx.isHR) throw new Error("Only HR can change departments");
+    ctx.need("departments.manage", "change departments");
     const { Department, DepartmentMember } = models;
     const department = await Department.findByPk(id);
     if (!department) throw new Error("Department not found");

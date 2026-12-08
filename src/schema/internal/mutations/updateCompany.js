@@ -9,6 +9,9 @@ const { CompanyType } = require("../../types/company");
 const { checkCompanyChanges } = require("../../../helpers/companySettings");
 const RequestError = require("../../../utils/RequestError");
 
+// Fields that need company.branding; the rest need company.settings
+const BRANDING = ["brand_color", "login_background", "welcome_message", "default_theme"];
+
 const CompanyInput = new GraphQLInputObjectType({
   name: "CompanyInput",
   description: "Only the fields sent change; send null to clear one that can be empty",
@@ -37,11 +40,13 @@ const CompanyInput = new GraphQLInputObjectType({
 
 module.exports = {
   type: new GraphQLNonNull(CompanyType),
-  description: "HR changes the company's details, regional settings, branding and preferences",
+  description: "Changes the company's details, region and preferences (company.settings) and branding (company.branding)",
   args: { input: { type: new GraphQLNonNull(CompanyInput) } },
   async resolve(_, { input }, context) {
     const ctx = await context();
-    if (!ctx.isHR) throw new Error("Only HR can change company settings");
+    const sent = Object.keys(input);
+    if (sent.some((f) => BRANDING.includes(f))) ctx.need("company.branding", "change branding");
+    if (sent.some((f) => !BRANDING.includes(f))) ctx.need("company.settings", "change company settings");
     const { values, errors } = await checkCompanyChanges(ctx, input);
     if (errors.length) throw new RequestError(errors);
     return ctx.company.update(values);

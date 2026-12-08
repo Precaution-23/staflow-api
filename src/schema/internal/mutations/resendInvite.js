@@ -9,7 +9,7 @@ module.exports = {
   args: { user_id: { type: new GraphQLNonNull(GraphQLID) } },
   async resolve(_, { user_id }, context) {
     const ctx = await context();
-    if (!ctx.isHR) throw new Error("Only HR can invite people");
+    ctx.need("people.invite", "invite people");
     const user = await models.User.findByPk(user_id);
     if (!user) throw new Error("Person not found");
     if (user.status !== "invited") throw new Error(`${user.first_name} has already joined`);

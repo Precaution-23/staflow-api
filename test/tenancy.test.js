@@ -23,7 +23,7 @@ after(() => sequelize.close());
 test("sign-up gave each company its own id and owner", () => {
   assert.notEqual(a.company.id, b.company.id);
   assert.equal(a.owner.company_id, a.company.id);
-  assert.equal(a.owner.role, "owner");
+  assert.equal(a.owner.is_owner, true);
 });
 
 test("a company sees only its own users, even with no where clause", async () => {

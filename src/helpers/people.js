@@ -8,18 +8,20 @@ const { User, EmployeeProfile } = models;
 // Who can see and change people's records:
 // - everyone in the company sees active colleagues' names, job details and
 //   departments (the directory)
-// - personal details and emergency contacts: only the person and HR
-// - job details, roles and employee numbers: only HR
+// - personal details and emergency contacts: only the person, and people
+//   with people.private
+// - job details and employee numbers: people.edit; roles: roles.manage
 
-const canSeePersonal = (ctx, userId) => ctx.isHR || Number(userId) === Number(ctx.user.id);
+const canSeePersonal = (ctx, userId) => ctx.can("people.private") || Number(userId) === Number(ctx.user.id);
 
 /**
  * The person a request is about: userId, or the caller when it's left out.
- * Someone who isn't HR can only work on themselves.
+ * Working on someone else takes one of `permissions` (by default
+ * people.private: their personal details, contacts and photo).
  */
-async function targetPerson(ctx, userId) {
+async function targetPerson(ctx, userId, permissions = ["people.private"]) {
   if (userId == null || Number(userId) === Number(ctx.user.id)) return ctx.user;
-  if (!ctx.isHR) throw new Error("You can only change your own details");
+  if (!permissions.some((p) => ctx.can(p))) throw new Error("You can only change your own details");
   const user = await User.findByPk(userId);
   if (!user) throw new Error("Person not found");
   return user;

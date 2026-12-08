@@ -58,10 +58,11 @@ async function createCompany(companyValues, ownerValues) {
     const slug = companyValues.slug || (await freeSlug(companyValues.name));
     const company = await Company.create({ ...companyValues, id, slug }, { transaction });
     const owner = await User.create(
-      { ...ownerValues, company_id: id, role: "owner" },
+      { ...ownerValues, company_id: id, is_owner: true },
       { transaction },
     );
     await assignEmployeeNumber(owner, transaction);
+    await require("./roles").createHrAdminRole(id, transaction);
     return { company, owner };
   });
 }
