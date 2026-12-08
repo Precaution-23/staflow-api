@@ -20,10 +20,12 @@ const RESERVED_SLUGS = new Set([
   "departments", "dashboard", "profile", "staflow", "files", "graphql", "setup", "billing", "finish-signup",
 ]);
 
-const slugTaken = async (slug) => {
+// Used by a company now, or once used by another one (old links keep
+// working, so they stay that company's). companyId may take back its own.
+const slugTaken = async (slug, companyId = null) => {
   if (RESERVED_SLUGS.has(slug)) return true;
-  const [[row]] = await sequelize.query("SELECT staflow_slug_taken(:slug) AS taken", {
-    replacements: { slug },
+  const [[row]] = await sequelize.query("SELECT staflow_slug_taken(:slug, :companyId) AS taken", {
+    replacements: { slug, companyId },
   });
   return row.taken;
 };

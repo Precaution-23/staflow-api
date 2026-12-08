@@ -277,6 +277,24 @@ test("a company's sign-in page shows its branding by slug", async () => {
   assert.equal((await api.gql(`{ publicCompany(slug: "nobody-here") { name } }`)).data.publicCompany, null);
 });
 
+test("an old sign-in link still finds the company, stays its own, and can be taken back", async () => {
+  const a = await signUp({ c: "Old Link Co" });
+  const b = await signUp({ c: "Other Co" });
+  const old = a.company.slug;
+  const setSlug = (slug, s) => api.gql(`mutation { updateCompany(input: { slug: "${slug}" }) { slug } }`, {}, s.access_token);
+  const find = async (slug) => (await api.gql(`{ publicCompany(slug: "${slug}") { name slug } }`)).data.publicCompany;
+
+  assert.equal((await setSlug("new-link-co", a)).data.updateCompany.slug, "new-link-co");
+  // The old link gives the company with its new slug, so the page can move there
+  assert.deepEqual(await find(old), { name: "Old Link Co", slug: "new-link-co" });
+  assert.deepEqual(await find("new-link-co"), { name: "Old Link Co", slug: "new-link-co" });
+  // Nobody else can take it
+  assert.match((await setSlug(old, b)).errors[0].message, /uses or has used that link/);
+  // The company itself can go back to it
+  assert.equal((await setSlug(old, a)).data.updateCompany.slug, old);
+  assert.deepEqual(await find("new-link-co"), { name: "Old Link Co", slug: old });
+});
+
 test("tokens and sign-up links are stored only as hashes, and passwords never in plain", async () => {
   const s = await signUp();
   const rows = await tenancy.runAs({ companyId: s.company.id }, () => models.AuthToken.findAll());

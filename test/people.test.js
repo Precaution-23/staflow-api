@@ -72,7 +72,7 @@ test("company settings are checked, and only HR may change them", async () => {
   const staff = await api.gql(`mutation { updateCompany(input: { name: "Mine now" }) { id } }`, {}, kofi().access_token);
   assert.match(staff.errors[0].message, /Only HR/);
   const taken = await api.gql(`mutation { updateCompany(input: { slug: "${bolt.company.slug}" }) { id } }`, {}, hr());
-  assert.match(taken.errors[0].message, /already uses that link/);
+  assert.match(taken.errors[0].message, /uses or has used that link/);
 });
 
 test("branding: logo, icon (with favicon) and sign-in photo; replacing removes the old file", async () => {

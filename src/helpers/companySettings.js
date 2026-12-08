@@ -51,7 +51,7 @@ async function checkCompanyChanges(ctx, input) {
     else if (!/^[a-z0-9](?:-?[a-z0-9])*$/.test(v) || v.length < 3 || v.length > 50) {
       fail("slug", "Use 3 to 50 lowercase letters, numbers and single hyphens");
     } else if (RESERVED_SLUGS.has(v)) fail("slug", "That one is reserved. Try another.");
-    else if (v !== ctx.company.slug && (await slugTaken(v))) fail("slug", "Another company already uses that link");
+    else if (v !== ctx.company.slug && (await slugTaken(v, ctx.company.id))) fail("slug", "Another company uses or has used that link");
     else values.slug = v;
   }
   if (has("country")) {
