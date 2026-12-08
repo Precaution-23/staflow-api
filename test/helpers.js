@@ -64,12 +64,7 @@ module.exports.tokenFor = tokenFor;
 async function companyWithStaff(api, { name = "Acme", color, staff = 2 } = {}) {
   const SESSION = "access_token refresh_token user { id email first_name employee_number } company { id slug brand_color }";
   const ownerEmail = `owner-${unique()}@example.com`;
-  const up = await api.gql(
-    `mutation ($c: String!, $e: String!, $color: String) { signUp(company_name: $c, first_name: "Ama", last_name: "Owusu", email: $e, password: "correct horse", brand_color: $color) { ${SESSION} } }`,
-    { c: `${name} ${unique()}`, e: ownerEmail, color },
-  );
-  if (up.errors) throw new Error(JSON.stringify(up.errors));
-  const owner = up.data.signUp;
+  const owner = await signUpCompany(api, { c: `${name} ${unique()}`, f: "Ama", l: "Owusu", e: ownerEmail, p: "Correct-Horse-7", color }, SESSION);
   const people = Array.from({ length: staff }, (_, i) => ({
     email: `staff${i}-${unique()}@example.com`,
     first_name: ["Kofi", "Efua", "Yaw", "Akosua", "Kwame"][i % 5],
@@ -83,7 +78,7 @@ async function companyWithStaff(api, { name = "Acme", color, staff = 2 } = {}) {
       const mail = await waitForEmail(p.email, "invite");
       const token = mail.vars.button.url.split("/invite/").pop();
       const joined = await api.gql(
-        `mutation ($t: String!) { acceptInvite(token: $t, password: "staff password") { ${SESSION} } }`,
+        `mutation ($t: String!) { acceptInvite(token: $t, password: "Blue-Kettle-42") { ${SESSION} } }`,
         { t: token },
       );
       sessions.push(joined.data.acceptInvite);
@@ -93,6 +88,31 @@ async function companyWithStaff(api, { name = "Acme", color, staff = 2 } = {}) {
 }
 
 module.exports.companyWithStaff = companyWithStaff;
+
+const SIGN_UP = `mutation ($c: String!, $f: String!, $l: String!, $e: String!, $p: String!, $color: String) {
+  signUp(company_name: $c, first_name: $f, last_name: $l, email: $e, password: $p, brand_color: $color)
+}`;
+
+// The token in the newest email of this kind to this address
+async function emailToken(to, key) {
+  const mail = await waitForEmail(`${to}`.trim().toLowerCase(), key);
+  return mail.vars.button.url.split(/token=|invite\//).pop();
+}
+
+// Signs up the way people do: the form, then the link in the email.
+// vars: { c, f, l, e, p, color }; fields: what to return from the session
+async function signUpCompany(api, vars, fields) {
+  const res = await api.gql(SIGN_UP, vars);
+  if (res.errors) throw new Error(JSON.stringify(res.errors));
+  const token = await emailToken(vars.e, "finishSignUp");
+  const done = await api.gql(`mutation ($t: String!) { finishSignUp(token: $t) { ${fields} } }`, { t: token });
+  if (done.errors) throw new Error(JSON.stringify(done.errors));
+  return done.data.finishSignUp;
+}
+
+module.exports.SIGN_UP = SIGN_UP;
+module.exports.emailToken = emailToken;
+module.exports.signUpCompany = signUpCompany;
 
 // Waits for an email (they're sent without holding up the request)
 async function waitForEmail(to, key, timeout = 2000) {

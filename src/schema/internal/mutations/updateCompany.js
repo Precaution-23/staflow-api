@@ -22,7 +22,7 @@ const CompanyInput = new GraphQLInputObjectType({
     date_format: { type: GraphQLString, description: "DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD or D MMM YYYY" },
     week_start: { type: GraphQLInt, description: "0 Sunday, 1 Monday, 6 Saturday" },
     brand_color: { type: GraphQLString, description: "#RRGGBB; darkened if white text isn't readable on it" },
-    login_background: { type: GraphQLString, description: "waves, dots, grid, plain or photo" },
+    login_background: { type: GraphQLString, description: "dots_waves, waves, dots, grid, plain or photo" },
     welcome_message: { type: GraphQLString },
     default_theme: { type: GraphQLString, description: "light, dark or system" },
     employee_number_prefix: { type: GraphQLString },

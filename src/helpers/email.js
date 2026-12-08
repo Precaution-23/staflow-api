@@ -47,6 +47,9 @@ const fill = (text, vars) =>
 
 const webUrl = (p = "") => `${(process.env.WEB_URL || "http://localhost:5180").replace(/\/+$/, "")}${p}`;
 
+// The company's own sign-in page, the one everyone should bookmark
+const signInUrl = (company) => webUrl(`/${company.slug}/login`);
+
 // The company's logo, or its name in its colour
 async function logoHtml(company) {
   const logo = company.logo_file_id ? await models.File.findByPk(company.logo_file_id) : null;
@@ -71,6 +74,7 @@ async function sendEmail(company, to, key, vars = {}) {
   const all = {
     company_name: company.name,
     brand_color: company.brand_color,
+    sent_by: `Sent by StaFlow for ${company.name}.`,
     ...vars,
     button_html: vars.button ? button(company, vars.button.label, vars.button.url) : "",
   };
@@ -88,7 +92,7 @@ async function sendEmail(company, to, key, vars = {}) {
   });
 
   const message = {
-    from: { name: `${company.name} HR`, address: process.env.MAIL_FROM_ADDRESS || "hello@staflow.app" },
+    from: { name: vars.from_name || `${company.name} HR`, address: process.env.MAIL_FROM_ADDRESS || "hello@staflow.app" },
     to,
     replyTo: company.reply_to_email || undefined,
     subject,
@@ -118,4 +122,4 @@ function logEmail(message) {
 const sendQuietly = (...args) =>
   sendEmail(...args).catch((e) => console.error(`Email "${args[2]}" failed`, e.message));
 
-module.exports = { sendEmail, sendQuietly, outbox, webUrl, escapeHtml };
+module.exports = { sendEmail, sendQuietly, outbox, webUrl, signInUrl, escapeHtml };

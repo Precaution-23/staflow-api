@@ -9,7 +9,7 @@ const DATE_FORMATS = ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "D MMM YYYY"];
 const WEEK_STARTS = [0, 1, 6];
 const THEMES = ["light", "dark", "system"];
 // Sign-in page backgrounds, tinted with the brand colour (photo: an upload)
-const LOGIN_BACKGROUNDS = ["waves", "dots", "grid", "plain", "photo"];
+const LOGIN_BACKGROUNDS = ["dots_waves", "waves", "dots", "grid", "plain", "photo"];
 const TIMEZONES = new Set(Intl.supportedValuesOf("timeZone"));
 const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 const regionNames = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });

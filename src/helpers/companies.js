@@ -17,7 +17,7 @@ const slugify = (name) =>
 const RESERVED_SLUGS = new Set([
   "login", "signup", "sign-up", "signin", "sign-in", "invite", "verify-email", "forgot-password",
   "reset-password", "api", "admin", "app", "www", "help", "support", "settings", "people",
-  "departments", "dashboard", "profile", "staflow", "files", "graphql", "setup", "billing",
+  "departments", "dashboard", "profile", "staflow", "files", "graphql", "setup", "billing", "finish-signup",
 ]);
 
 const slugTaken = async (slug) => {

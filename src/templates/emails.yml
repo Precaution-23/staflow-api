@@ -21,7 +21,7 @@ layout: |
             </td></tr>
             <tr><td style="padding:20px 32px;background:#fafafa;border-top:1px solid #eeeeee;font-size:12px;line-height:1.6;color:#6f6b7d;">
               {{footer_html}}
-              <div style="margin-top:8px;">Sent by StaFlow for {{company_name}}.</div>
+              <div style="margin-top:8px;">{{sent_by}}</div>
             </td></tr>
           </table>
         </td></tr>
@@ -45,6 +45,31 @@ verifyEmail:
     {{button_html}}
     <p>This link works for 3 days.</p>
 
+finishSignUp:
+  subject: "Finish creating {{new_company}} on StaFlow"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>You're one click away from setting up <strong>{{new_company}}</strong> on StaFlow.</p>
+    {{button_html}}
+    <p>This link works for 24 hours. If you didn't sign up for StaFlow, you can ignore this email: nothing is created until the link is clicked.</p>
+
+accountExists:
+  subject: You already have a StaFlow account
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Someone (hopefully you) just tried to create a new company on StaFlow with this email. You already have an account at <strong>{{company_name}}</strong>, so we didn't create another one.</p>
+    {{button_html}}
+    <p>Forgotten your password? <a href="{{reset_url}}" style="color:{{brand_color}};">Reset it here</a>.</p>
+    <p>If this wasn't you, you can ignore this email: nothing has changed.</p>
+
+accountInvited:
+  subject: You've been invited to {{company_name}} on StaFlow
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Someone (hopefully you) just tried to create a new company on StaFlow with this email. You've already been invited to join <strong>{{company_name}}</strong>, so we didn't create another one.</p>
+    <p>Open the invitation email from {{company_name}} HR to finish joining. If it has expired, ask them to send a new one.</p>
+    <p>If this wasn't you, you can ignore this email: nothing has changed.</p>
+
 invite:
   subject: "{{inviter}} invited you to {{company_name}} on StaFlow"
   body: |
@@ -53,6 +78,17 @@ invite:
     {{welcome_html}}
     {{button_html}}
     <p>This invitation works for 7 days. If it runs out, ask {{inviter}} to send a new one.</p>
+    <p>After you've joined, sign in any time at <a href="{{signin_url}}" style="color:{{brand_color}};">{{signin_url}}</a>. It's worth bookmarking.</p>
+
+welcome:
+  subject: "{{company_name}} is ready on StaFlow"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p><strong>{{company_name}}</strong> is set up on StaFlow. Your free trial runs until {{trial_ends}}.</p>
+    <p>This is your company's own sign-in page, in your colours. You and everyone you invite sign in here, so bookmark it and share it with your team:</p>
+    <p style="font-size:16px;"><a href="{{signin_url}}" style="color:{{brand_color}};font-weight:600;">{{signin_url}}</a></p>
+    {{button_html}}
+    <p>You can change the link in Settings › Company.</p>
 
 resetPassword:
   subject: Reset your StaFlow password

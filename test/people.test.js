@@ -101,7 +101,7 @@ test("branding: logo, icon (with favicon) and sign-in photo; replacing removes t
   assert.ok((await waitForEmail(logoEmail, "invite")).html.includes(second.logo.url));
 
   const removed = ok(await api.gql(`mutation { removeBranding(kind: "login_photo") { login_photo { url } login_background } }`, {}, hr()));
-  assert.deepEqual(removed.removeBranding, { login_photo: null, login_background: "waves" });
+  assert.deepEqual(removed.removeBranding, { login_photo: null, login_background: "dots_waves" });
 
   const staff = await api.gql(UPLOAD, { k: "logo", d: await png(10, 10, "#000") }, kofi().access_token);
   assert.match(staff.errors[0].message, /can't change/);
@@ -234,4 +234,22 @@ test("celebrations: upcoming birthdays (no year) and work anniversaries, if the 
   assert.deepEqual(items.map((c) => [c.user.first_name, c.kind, c.years]), [["Yaw", "anniversary", 5], ["Efua", "birthday", null]]);
   ok(await api.gql(`mutation { updateCompany(input: { show_birthdays: false }) { id } }`, {}, hr()));
   assert.deepEqual((await list()).map((c) => c.kind), ["anniversary"]);
+});
+
+test("an invite can put the person straight into a department, as their main one", async () => {
+  const dept = ok(await api.gql(`mutation { createDepartment(name: "Invite Desk") { id } }`, {}, hr())).createDepartment.id;
+  const INV = `mutation ($i: [InviteInput!]!) { inviteUsers(invites: $i) { id role } }`;
+  const email = `desk-${Date.now()}@example.com`;
+  const [person] = ok(await api.gql(INV, { i: [{ email, first_name: "Desk", last_name: "Hire", role: "hr_admin", department_id: dept }] }, hr())).inviteUsers;
+  assert.equal(person.role, "hr_admin");
+  const got = ok(await api.gql(`query ($id: ID!) { person(id: $id) { departments { department { name } is_primary } } }`, { id: person.id }, hr()));
+  assert.deepEqual(got.person.departments, [{ department: { name: "Invite Desk" }, is_primary: true }]);
+
+  // Another company's department isn't one of ours: refused, and no one is created
+  const theirs = ok(await api.gql(`mutation { createDepartment(name: "Bolt Desk") { id } }`, {}, bolt.owner.access_token)).createDepartment.id;
+  const other = `desk-other-${Date.now()}@example.com`;
+  const res = await api.gql(INV, { i: [{ email: other, first_name: "No", last_name: "Way", department_id: theirs }] }, hr());
+  assert.deepEqual(fields(res), ["invites.0.department_id"]);
+  const [[{ n }]] = await sequelize.query(`SELECT count(*)::int AS n FROM users WHERE email = '${other}'`);
+  assert.equal(n, 0);
 });

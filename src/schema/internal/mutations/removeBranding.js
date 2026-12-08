@@ -16,7 +16,7 @@ module.exports = {
 
     const ids = columns.map((c) => company[c]).filter(Boolean);
     const values = Object.fromEntries(columns.map((c) => [c, null]));
-    if (kind === "login_photo" && company.login_background === "photo") values.login_background = "waves";
+    if (kind === "login_photo" && company.login_background === "photo") values.login_background = "dots_waves";
     await company.update(values);
     for (const id of ids) await deleteFile(await models.File.findByPk(id)).catch(() => {});
     return company;

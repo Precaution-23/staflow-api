@@ -20,7 +20,11 @@ module.exports = {
       }
       const user = await models.User.findByPk(row.user_id);
       if (!user || user.status !== "invited") throw new Error("This invitation was already used. Sign in instead.");
-      const errors = auth.passwordErrors(args.password, { email: user.email });
+      const company = await models.Company.findByPk(user.company_id);
+      const errors = auth.passwordErrors(args.password, {
+        email: user.email,
+        names: [args.first_name || user.first_name, args.last_name || user.last_name, company?.name],
+      });
       if (errors.length) throw new RequestError(errors);
 
       const name = (v, fallback) => (`${v ?? ""}`.trim() ? `${v}`.trim().substring(0, 80) : fallback);
@@ -33,7 +37,6 @@ module.exports = {
         last_login_at: new Date(),
       });
       await row.update({ used_at: new Date() });
-      const company = await models.Company.findByPk(user.company_id);
       return { ...(await auth.startSession(user, { userAgent: context.userAgent })), company };
     }),
 };

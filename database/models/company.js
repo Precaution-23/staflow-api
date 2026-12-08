@@ -30,7 +30,7 @@ module.exports = (sequelize, DataTypes) => {
       logo_file_id: DataTypes.INTEGER,
       icon_file_id: DataTypes.INTEGER,
       favicon_file_id: DataTypes.INTEGER,
-      login_background: { type: DataTypes.STRING(20), defaultValue: "waves" },
+      login_background: { type: DataTypes.STRING(20), defaultValue: "dots_waves" },
       login_photo_file_id: DataTypes.INTEGER,
       welcome_message: DataTypes.STRING(500),
       default_theme: { type: DataTypes.ENUM("light", "dark", "system"), defaultValue: "light" },

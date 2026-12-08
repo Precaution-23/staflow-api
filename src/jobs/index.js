@@ -1,5 +1,6 @@
 const cron = require("node-cron");
 const { cleanupPendingUploads } = require("../helpers/files");
+const { cleanupPendingSignups } = require("../helpers/signups");
 
 // Scheduled work, started with the API (server clock)
 const JOBS = [
@@ -7,6 +8,11 @@ const JOBS = [
     name: "Remove uploads that were never completed",
     schedule: "15 3 * * *",
     run: () => cleanupPendingUploads(24),
+  },
+  {
+    name: "Remove sign-up links that are a week past expiring",
+    schedule: "20 3 * * *",
+    run: () => cleanupPendingSignups(),
   },
 ];
 

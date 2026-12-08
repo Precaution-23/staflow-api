@@ -63,19 +63,8 @@ const retireTokens = (userId, kinds, transaction) =>
     { where: { user_id: userId, kind: kinds, used_at: null }, transaction },
   );
 
-// 👉 Passwords
-const MIN_PASSWORD = 8;
-
-function passwordErrors(password, { email, field = "password" } = {}) {
-  const p = `${password ?? ""}`;
-  if (p.length < MIN_PASSWORD) return [{ field, message: `Use at least ${MIN_PASSWORD} characters for your password` }];
-  if (p.length > 200) return [{ field, message: "That password is too long" }];
-  if (/^(.)\1+$/.test(p)) return [{ field, message: "Use more than one repeated character" }];
-  if (email && p.toLowerCase() === `${email}`.toLowerCase()) {
-    return [{ field, message: "Your password can't be your email" }];
-  }
-  return [];
-}
+// 👉 Passwords: the rules are in passwords.js
+const { passwordErrors } = require("./passwords");
 
 const hashPassword = (password) => bcrypt.hash(`${password}`, 12);
 

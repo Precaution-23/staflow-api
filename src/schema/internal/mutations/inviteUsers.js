@@ -1,6 +1,7 @@
 const {
   GraphQLNonNull,
   GraphQLString,
+  GraphQLID,
   GraphQLList,
   GraphQLInputObjectType,
 } = require("graphql");
@@ -8,6 +9,7 @@ const { UserType } = require("../../types/people");
 const auth = require("../../../helpers/auth");
 const { sendInvite } = require("../../../helpers/invites");
 const { assignEmployeeNumber } = require("../../../helpers/companies");
+const { settlePrimary } = require("../../../helpers/departments");
 const RequestError = require("../../../utils/RequestError");
 const { sequelize, models } = require("../../../../database/models");
 
@@ -18,6 +20,7 @@ const InviteInput = new GraphQLInputObjectType({
     first_name: { type: new GraphQLNonNull(GraphQLString) },
     last_name: { type: new GraphQLNonNull(GraphQLString) },
     role: { type: GraphQLString, description: "employee (default) or hr_admin" },
+    department_id: { type: GraphQLID, description: "Optional: the department they join, which becomes their main one" },
   },
 });
 
@@ -35,6 +38,8 @@ module.exports = {
 
     const errors = [];
     const seen = new Set();
+    // Row-level security limits this to the company's own departments
+    const departmentIds = new Set((await models.Department.findAll({ attributes: ["id"] })).map((d) => `${d.id}`));
     for (const [i, invite] of invites.entries()) {
       const at = (field) => `invites.${i}.${field}`;
       const email = `${invite.email}`.trim().toLowerCase();
@@ -48,6 +53,9 @@ module.exports = {
       if (!`${invite.last_name}`.trim()) errors.push({ field: at("last_name"), message: "Last name is required" });
       if (invite.role && !["employee", "hr_admin"].includes(invite.role)) {
         errors.push({ field: at("role"), message: "Choose Employee or HR admin" });
+      }
+      if (invite.department_id && !departmentIds.has(`${invite.department_id}`)) {
+        errors.push({ field: at("department_id"), message: "Choose a department from the list" });
       }
     }
     if (errors.length) throw new RequestError(errors);
@@ -66,6 +74,11 @@ module.exports = {
           { transaction },
         );
         await assignEmployeeNumber(user, transaction);
+        if (invite.department_id) {
+          const department_id = Number(invite.department_id);
+          await models.DepartmentMember.create({ department_id, user_id: user.id }, { transaction });
+          await settlePrimary(user.id, transaction);
+        }
         created.push(user);
       }
       return created;

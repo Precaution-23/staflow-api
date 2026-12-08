@@ -19,7 +19,14 @@ module.exports = {
     if (!(await auth.checkPassword(args.current_password, withHash.password_hash))) {
       throw new RequestError([{ field: "current_password", message: "That isn't your current password" }]);
     }
-    const errors = auth.passwordErrors(args.new_password, { email: user.email, field: "new_password" });
+    if (args.new_password === args.current_password) {
+      throw new RequestError([{ field: "new_password", message: "Choose a password you're not using now" }]);
+    }
+    const errors = auth.passwordErrors(args.new_password, {
+      email: user.email,
+      names: [user.first_name, user.last_name, company?.name],
+      field: "new_password",
+    });
     if (errors.length) throw new RequestError(errors);
 
     await withHash.update({ password_hash: await auth.hashPassword(args.new_password) });

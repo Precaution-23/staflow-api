@@ -1,5 +1,5 @@
 const auth = require("./auth");
-const { sendQuietly, webUrl } = require("./email");
+const { sendQuietly, webUrl, signInUrl } = require("./email");
 
 // Sends someone their invitation, replacing any earlier link. Runs as the
 // company.
@@ -15,6 +15,7 @@ async function sendInvite(user, company, inviter) {
     first_name: user.first_name,
     inviter: inviter.fullName(),
     welcome_html: welcome,
+    signin_url: signInUrl(company),
     button: { label: `Join ${company.name}`, url: webUrl(`/invite/${token}`) },
   });
   return token;
