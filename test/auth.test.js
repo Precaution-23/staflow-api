@@ -225,3 +225,17 @@ test("tokens are stored only as hashes", async () => {
   assert.ok(rows.length >= 2);
   assert.ok(rows.every((r) => r.token_hash !== s.refresh_token && /^[0-9a-f]{64}$/.test(r.token_hash)));
 });
+
+test("errors come back as 200 with the messages in the body; broken queries stay 400", async () => {
+  const post = (query) =>
+    fetch(`${api.url}/graphql`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }) });
+
+  const failed = await post('mutation { signUp(company_name: "", first_name: "", last_name: "", email: "x", password: "") { access_token } }');
+  assert.equal(failed.status, 200);
+  const body = await failed.json();
+  assert.equal(body.data, null);
+  assert.ok(body.errors[0].extensions.fields.some((f) => f.field === "company_name"));
+
+  const broken = await post("{ noSuchField }");
+  assert.equal(broken.status, 400);
+});

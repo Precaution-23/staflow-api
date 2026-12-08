@@ -99,7 +99,19 @@ async function sendEmail(company, to, key, vars = {}) {
     outbox.push({ ...message, key, vars });
     return;
   }
+  if (process.env.MAIL_DRIVER === "log") return logEmail(message);
   await transport().sendMail(message);
+}
+
+// Development without a mail server: saves the email under mail/ and prints
+// its links, so invites and resets can be followed by hand
+function logEmail(message) {
+  const dir = path.join(__dirname, "../../mail");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${Date.now()}-${`${message.to}`.replace(/[^a-z0-9@.]+/gi, "_")}.html`);
+  fs.writeFileSync(file, message.html);
+  const links = [...new Set([...message.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&")))];
+  console.log(`\n✉️  To ${message.to}: ${message.subject}\n   ${file}${links.map((l) => `\n   → ${l}`).join("")}\n`);
 }
 
 // Sends without letting a failure affect the request

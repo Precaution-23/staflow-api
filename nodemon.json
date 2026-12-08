@@ -1,0 +1,5 @@
+{
+  "watch": ["src", "database", "config"],
+  "ext": "js,json,yml",
+  "ignore": ["uploads/*", "uploads-test/*", "mail/*", "test/*"]
+}

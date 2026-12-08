@@ -58,6 +58,7 @@ const CompanyType = new GraphQLObjectType({
     week_start: nnInt,
     employee_number_prefix: nnStr,
     employee_number_padding: nnInt,
+    employee_number_next: { ...nnInt, description: "The number the next new person gets" },
     show_birthdays: nnBool,
     show_anniversaries: nnBool,
     email_footer: str,

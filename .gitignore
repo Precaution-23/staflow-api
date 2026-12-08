@@ -4,3 +4,4 @@ uploads/
 *.log
 gcs-key.json
 uploads-test/
+mail/

@@ -38,9 +38,26 @@ app.use((req, _res, next) => {
 
 app.use("/files", fileRoutes);
 
+// express-graphql answers 500 when a top-level field fails, even for a
+// form's field errors. GraphQL over HTTP says JSON answers use 200 and
+// carry their errors in the body, which is also what Apollo expects to
+// read them (field messages, "Please sign in").
+const errorsAre200 = (_req, res, next) => {
+  let status = 200;
+  Object.defineProperty(res, "statusCode", {
+    configurable: true,
+    get: () => status,
+    set: (value) => {
+      status = value === 500 ? 200 : value;
+    },
+  });
+  next();
+};
+
 app.use(
   "/graphql",
   express.json({ limit: "15mb" }),
+  errorsAre200,
   graphqlHTTP((req) => ({
     schema,
     graphiql: process.env.NODE_ENV !== "production",
