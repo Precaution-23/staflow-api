@@ -349,3 +349,168 @@ test("sent documents can't be changed or deleted, and other companies can't see 
   assert.match(err(await api.gql(`mutation ($id: ID!) { deleteSigningRequest(id: $id) }`, { id: draft.id }, owner())), /Only drafts/);
   assert.match(err(await open(draft.id, bolt.owner.access_token)), /not found/);
 });
+
+// ---------------------------------------------------------------------------
+// People outside the company
+// ---------------------------------------------------------------------------
+
+const OUTSIDE_HR = [
+  { key: "client", label: "Client", kind: "outside" },
+  { key: "hr", label: "HR", kind: "hr" },
+];
+const linkOf = (email, key = "signingRequestOutside") => mailsTo(email, key).at(-1).vars.button.url.split("/sign/")[1];
+const codeOf = (email) => mailsTo(email, "signingCode").at(-1).vars.code;
+const SUMMARY = `query ($t: String!) { outsideSigning(token: $t) { title name email_hint state company { name } } }`;
+const DOC = `title status my_role_key my_status fields { id role_key type value } file_url completed_url`;
+const sendCode = (t) => api.gql(`mutation ($t: String!) { sendOutsideSigningCode(token: $t) }`, { t });
+const verify = (t, c) => api.gql(`mutation ($t: String!, $c: String!) { verifyOutsideSigningCode(token: $t, code: $c) }`, { t, c });
+const openOutside = (t, s) => api.gql(`query ($t: String!, $s: String!) { outsideSigningDocument(token: $t, session: $s) { ${DOC} } }`, { t, s });
+
+// Asks for a code and confirms it; returns the session
+async function confirm(email, token) {
+  ok(await sendCode(token));
+  return ok(await verify(token, codeOf(email))).verifyOutsideSigningCode;
+}
+
+async function signOutside(token, session) {
+  const doc = ok(await openOutside(token, session)).outsideSigningDocument;
+  const values = doc.fields
+    .filter((f) => f.role_key === doc.my_role_key)
+    .map((f) => ({ field_id: f.id, value: f.type === "signature" ? png : "x", signature_method: f.type === "signature" ? "type" : null }));
+  return api.gql(
+    `mutation ($t: String!, $s: String!, $v: [SigningValueInput!]!) { submitOutsideSigning(token: $t, session: $s, values: $v) { ${DOC} } }`,
+    { t: token, s: session, v: values },
+  );
+}
+
+test("outside: a copy each, opened with an emailed code, signed without an account", async () => {
+  const draft = ok(await create(owner(), "Supplier agreement")).createSigningRequest;
+  ok(await setup(draft.id, OUTSIDE_HR));
+
+  // Someone with an account here must be chosen as a person
+  assert.match(
+    err(await send(draft.id, [{ role_key: "client", outside: [{ name: "Kofi", email: emailOf(0).toUpperCase() }] }, { role_key: "hr", user_id: ownerId() }])),
+    /has a StaFlow account here/,
+  );
+  assert.match(err(await send(draft.id, [{ role_key: "client", outside: [{ name: "", email: "x@out.test" }] }, { role_key: "hr", user_id: ownerId() }])), /Add a name/);
+
+  const sent = ok(
+    await send(draft.id, [
+      { role_key: "client", outside: [{ name: "Abena Mensah", email: "abena@out.test" }, { name: "Kwame Osei", email: "KWAME@out.test" }] },
+      { role_key: "hr", user_id: ownerId() },
+    ]),
+  ).sendSigningRequest;
+  assert.equal(sent.batch_size, 2);
+  await settle();
+  assert.equal(mailsTo("abena@out.test", "signingRequestOutside").length, 1);
+  assert.equal(mailsTo("kwame@out.test", "signingRequestOutside").length, 1);
+
+  const token = linkOf("abena@out.test");
+  const summary = ok(await api.gql(SUMMARY, { t: token })).outsideSigning;
+  assert.deepEqual(summary, { title: "Supplier agreement", name: "Abena Mensah", email_hint: "a****@out.test", state: "open", company: { name: summary.company.name } });
+  assert.match(summary.company.name, /^Acme/);
+
+  // A made-up or altered link is turned away
+  assert.match(err(await api.gql(SUMMARY, { t: "1-2-1-abc" })), /isn't valid/);
+  assert.doesNotMatch(token, /\./);
+  assert.match(err(await api.gql(SUMMARY, { t: token.replace(/^(\d+)-(\d+)-/, (m, c, s) => `${c}-${Number(s) + 1}-`) })), /isn't valid/);
+
+  // Codes: one a minute; wrong ones count; five wrong and it's spent
+  ok(await sendCode(token));
+  assert.match(err(await sendCode(token)), /Wait a minute/);
+  const code = codeOf("abena@out.test");
+  const wrong = code === "000000" ? "111111" : "000000";
+  assert.match(err(await verify(token, wrong)), /isn't right/);
+  assert.match(err(await openOutside(token, "nonsense.session")), /confirm the code/);
+  for (let i = 0; i < 4; i += 1) await verify(token, wrong);
+  assert.match(err(await verify(token, code)), /Too many wrong codes/);
+
+  // A fresh code works; the session opens only this link
+  await asAcme(() => models.SigningSigner.update({ code_sent_at: new Date(Date.now() - 120000) }, { where: { email: "abena@out.test" } }));
+  const session = await confirm("abena@out.test", token);
+  const kwameToken = linkOf("kwame@out.test");
+  assert.match(err(await openOutside(kwameToken, session)), /confirm the code/);
+
+  const doc = ok(await openOutside(token, session)).outsideSigningDocument;
+  assert.equal(doc.my_status, "pending");
+  assert.ok(doc.file_url);
+  assert.equal(ok(await signOutside(token, session)).submitOutsideSigning.my_status, "completed");
+  assert.equal(ok(await api.gql(SUMMARY, { t: token })).outsideSigning.state, "done");
+
+  // HR signs Abena's copy: it completes and she can download it for 30 days
+  const abenaCopy = await asAcme(() => models.SigningSigner.findOne({ where: { email: "abena@out.test" } }));
+  ok(await sign(abenaCopy.request_id, owner()));
+  await settle();
+  const completedMail = mailsTo("abena@out.test", "signingCompletedOutside");
+  assert.equal(completedMail.length, 1);
+  const done = ok(await openOutside(token, session)).outsideSigningDocument;
+  assert.equal(done.status, "completed");
+  assert.ok(done.completed_url);
+  const signer = await asAcme(() => models.SigningSigner.findByPk(abenaCopy.id));
+  assert.ok(signer.verified_at);
+  assert.ok(signer.link_expires_at > new Date(Date.now() + 29 * 86400000));
+
+  // Nothing filed in personal documents for her, and HR sees who confirmed
+  const tracked = ok(
+    await api.gql(`query ($id: ID!) { signingRequest(id: $id) { signers { outside verified_at link_expires_at email } } }`, { id: abenaCopy.request_id }, owner()),
+  ).signingRequest;
+  assert.equal(tracked.signers[0].outside, true);
+  assert.ok(tracked.signers[0].verified_at);
+
+  // After the download window, the link has expired
+  await asAcme(() => models.SigningSigner.update({ link_expires_at: new Date(Date.now() - 1000) }, { where: { id: abenaCopy.id } }));
+  assert.equal(ok(await api.gql(SUMMARY, { t: token })).outsideSigning.state, "expired");
+  assert.match(err(await sendCode(token)), /expired/);
+});
+
+test("outside: reminding renews the link; reassigning ends the old one", async () => {
+  const draft = ok(await create(owner(), "Consultancy")).createSigningRequest;
+  ok(await setup(draft.id, OUTSIDE_HR, { decline: true }));
+  const sent = ok(
+    await send(draft.id, [{ role_key: "client", outside: [{ name: "Esi Boateng", email: "esi@out.test" }] }, { role_key: "hr", user_id: ownerId() }]),
+  ).sendSigningRequest;
+  await settle();
+  const first = linkOf("esi@out.test");
+
+  await asAcme(() => models.SigningSigner.update({ link_expires_at: new Date(Date.now() + 86400000) }, { where: { email: "esi@out.test" } }));
+  ok(await api.gql(`mutation ($id: ID!) { remindSigningRequest(id: $id) }`, { id: draft.id }, owner()));
+  await settle();
+  assert.equal(mailsTo("esi@out.test", "signingReminderOutside").length, 1);
+  const renewed = await asAcme(() => models.SigningSigner.findByPk(sent.signers[0].id));
+  assert.ok(renewed.link_expires_at > new Date(Date.now() + 29 * 86400000));
+
+  const reassign = `mutation ($s: ID!, $o: SigningOutsideInput) { reassignSigningSigner(signer_id: $s, outside: $o) { name email outside status } }`;
+  assert.match(err(await api.gql(reassign, { s: sent.signers[0].id, o: { name: "Kofi", email: emailOf(0) } }, owner())), /StaFlow account/);
+  const moved = ok(await api.gql(reassign, { s: sent.signers[0].id, o: { name: "Yaa Asante", email: "yaa@out.test" } }, owner())).reassignSigningSigner;
+  assert.deepEqual(moved, { name: "Yaa Asante", email: "yaa@out.test", outside: true, status: "pending" });
+  await settle();
+  assert.match(err(await api.gql(SUMMARY, { t: first })), /isn't valid/);
+
+  // Yaa declines through her link; HR hears about it
+  const token = linkOf("yaa@out.test");
+  const session = await confirm("yaa@out.test", token);
+  const declined = ok(
+    await api.gql(`mutation ($t: String!, $s: String!) { declineOutsideSigning(token: $t, session: $s, reason: "Not my company") { status } }`, {
+      t: token,
+      s: session,
+    }),
+  ).declineOutsideSigning;
+  assert.equal(declined.status, "declined");
+  await settle();
+  assert.ok(mailsTo(acme.owner.user.email, "signingDeclined").some((m) => m.vars.title === "Consultancy"));
+  assert.equal(ok(await api.gql(SUMMARY, { t: token })).outsideSigning.state, "declined");
+
+  // Back to someone in the company: their own page, no link
+  const draft2 = ok(await create(owner(), "Consultancy 2")).createSigningRequest;
+  ok(await setup(draft2.id, OUTSIDE_HR));
+  const sent2 = ok(
+    await send(draft2.id, [{ role_key: "client", outside: [{ name: "Ato", email: "ato@out.test" }] }, { role_key: "hr", user_id: ownerId() }]),
+  ).sendSigningRequest;
+  await settle();
+  const atoToken = linkOf("ato@out.test");
+  const toKofi = ok(
+    await api.gql(`mutation ($s: ID!, $u: ID) { reassignSigningSigner(signer_id: $s, user_id: $u) { outside user_id } }`, { s: sent2.signers[0].id, u: idOf(0) }, owner()),
+  ).reassignSigningSigner;
+  assert.equal(toKofi.outside, false);
+  assert.match(err(await api.gql(SUMMARY, { t: atoToken })), /isn't valid/);
+});

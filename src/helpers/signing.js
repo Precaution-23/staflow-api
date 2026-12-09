@@ -9,6 +9,7 @@ const { inspectPdf, buildCompletedPdf, sha256 } = require("./signingPdf");
 const { managerOf } = require("./orgChart");
 const { withSubDepartments } = require("./documents");
 const { sendQuietly, webUrl, escapeHtml } = require("./email");
+const outsideLinks = require("./signingOutside");
 
 const { SigningRequest, SigningSigner, SigningField, UserSignature, File, User, DepartmentMember, DocumentCategory, PersonalDocument, Company } =
   models;
@@ -24,7 +25,7 @@ const { SigningRequest, SigningSigner, SigningField, UserSignature, File, User, 
 
 const FIELD_TYPES = ["signature", "initials", "full_name", "date", "text", "checkbox"];
 const SIGNATURE_TYPES = ["signature", "initials"];
-const ROLE_KINDS = ["employee", "manager", "hr", "other"];
+const ROLE_KINDS = ["employee", "manager", "hr", "other", "outside"];
 const SIGNING_ORDERS = ["in_order", "any_order"];
 const MAX_ROLES = 6;
 const MAX_FIELDS = 150;
@@ -282,69 +283,106 @@ function readinessProblems(request, fields) {
 // ---------------------------------------------------------------------------
 
 // The part that can go to many people at once (one copy each): the first
-// Employee part. Every other part is one person; a Manager part left empty
-// is each employee's own manager.
-const recipientRole = (roles) => roles.find((r) => r.kind === "employee") || null;
+// Employee part, or failing that the first Outside part. Every other part is
+// one person; a Manager part left empty is each employee's own manager.
+const recipientRole = (roles) => roles.find((r) => r.kind === "employee") || roles.find((r) => r.kind === "outside") || null;
 
 const ids = (list) => [...new Set((list || []).filter((v) => !blank(v)).map(Number))];
+const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length <= 254;
+
+// People outside the company, typed in: [{ name, email }], each email once
+function checkOutside(list, role) {
+  const out = new Map();
+  for (const p of list || []) {
+    const name = `${p?.name ?? ""}`.trim();
+    const email = `${p?.email ?? ""}`.trim().toLowerCase();
+    if (!name && !email) continue;
+    if (!isEmail(email)) throw fail("signers", `${name || email || "Someone"} in ${role.label} needs an email address`);
+    if (!name) throw fail("signers", `Add a name for ${email} in ${role.label}`);
+    if (name.length > 200) throw fail("signers", `${email}: keep the name to 200 characters`);
+    if (!out.has(email)) out.set(email, { name, email });
+  }
+  return [...out.values()];
+}
+
+// Someone with an active account here signs in instead of using a link
+async function checkNotMembers(emails, field) {
+  if (!emails.length) return;
+  const member = await User.findOne({
+    where: { status: "active", [Op.and]: [sequelize.where(sequelize.fn("lower", sequelize.col("email")), { [Op.in]: emails })] },
+  });
+  if (member) throw fail(field, `${member.fullName()} (${member.email}) has a StaFlow account here. Choose them as a person instead.`);
+}
 
 /**
  * Works out the signers of each copy. `input`: [{ role_key, user_id,
- * user_ids, department_ids }]: user_ids and department_ids (sub-departments
- * included) for the Employee part, user_id for the others. Returns an array
- * of copies, each an array of signer rows in part order.
+ * user_ids, department_ids, outside }]:
+ * - an Employee part: user_ids and department_ids (sub-departments included)
+ * - an Outside part: outside, [{ name, email }]; several only when it's the
+ *   part that goes to many people
+ * - any other part: user_id
+ * Returns an array of copies, each an array of signer rows in part order.
  */
 async function checkSigners(request, input) {
   const given = new Map((input || []).map((s) => [s.role_key, s]));
   const recipient = recipientRole(request.roles);
-
-  // 👉 The Employee part's people
-  let recipientIds = [];
-  if (recipient) {
-    const s = given.get(recipient.key) ?? {};
-    recipientIds = ids([...(s.user_ids || []), s.user_id]);
-    const departmentIds = ids(s.department_ids);
-    if (departmentIds.length) {
-      const members = await DepartmentMember.findAll({
-        where: { department_id: await withSubDepartments(departmentIds) },
-        attributes: ["user_id"],
-      });
-      recipientIds = ids([...recipientIds, ...members.map((m) => m.user_id)]);
-    }
-  }
+  const autoManagers = recipient?.kind === "employee";
 
   // 👉 One person per other part (a Manager part may be left empty)
-  const fixedIds = new Map();
+  const fixed = new Map();
   for (const role of request.roles) {
     if (role === recipient) continue;
-    const chosen = ids([given.get(role.key)?.user_id]);
-    if (chosen.length) fixedIds.set(role.key, chosen[0]);
-    else if (role.kind !== "manager" || !recipient) throw fail("signers", `Choose who fills in ${role.label}`);
+    const s = given.get(role.key) ?? {};
+    if (role.kind === "outside") {
+      const list = checkOutside(s.outside, role);
+      if (list.length > 1) throw fail("signers", `Choose one person for ${role.label}`);
+      if (list.length) fixed.set(role.key, { outside: list[0] });
+    } else {
+      const chosen = ids([s.user_id]);
+      if (chosen.length) fixed.set(role.key, { userId: chosen[0] });
+    }
+    if (!fixed.has(role.key) && !(role.kind === "manager" && autoManagers)) throw fail("signers", `Choose who fills in ${role.label}`);
   }
-  const fixedSet = new Set(fixedIds.values());
-  if (fixedSet.size !== fixedIds.size) throw fail("signers", "One person can't fill in two parts of the same document");
+  const keyOf = (p) => (p.outside ? `e:${p.outside.email}` : `u:${p.userId}`);
+  const fixedKeys = new Set([...fixed.values()].map(keyOf));
+  if (fixedKeys.size !== fixed.size) throw fail("signers", "One person can't fill in two parts of the same document");
 
-  // People filling a fixed part are left out of the Employee part
-  recipientIds = recipientIds.filter((id) => !fixedSet.has(id));
-  if (recipient && !recipientIds.length) throw fail("signers", `Choose who fills in ${recipient.label}`);
-  if (recipientIds.length > MAX_RECIPIENTS) throw fail("signers", `Send to up to ${MAX_RECIPIENTS} people at a time`);
+  // 👉 The part that goes to many people; anyone filling a fixed part is left out
+  let recipients = [];
+  if (recipient) {
+    const s = given.get(recipient.key) ?? {};
+    if (recipient.kind === "outside") {
+      recipients = checkOutside(s.outside, recipient).map((outside) => ({ outside }));
+    } else {
+      let recipientIds = ids([...(s.user_ids || []), s.user_id]);
+      const departmentIds = ids(s.department_ids);
+      if (departmentIds.length) {
+        const members = await DepartmentMember.findAll({
+          where: { department_id: await withSubDepartments(departmentIds) },
+          attributes: ["user_id"],
+        });
+        recipientIds = ids([...recipientIds, ...members.map((m) => m.user_id)]);
+      }
+      recipients = recipientIds.map((userId) => ({ userId }));
+    }
+    recipients = recipients.filter((p) => !fixedKeys.has(keyOf(p)));
+    if (!recipients.length) throw fail("signers", `Choose who fills in ${recipient.label}`);
+    if (recipients.length > MAX_RECIPIENTS) throw fail("signers", `Send to up to ${MAX_RECIPIENTS} people at a time`);
+  }
 
-  // Only people whose accounts are on can sign in to fill it in
-  const autoManager = request.roles.filter((r) => r.kind === "manager" && !fixedIds.has(r.key));
+  // 👉 Managers, and everyone's accounts
+  const autoManager = request.roles.filter((r) => r.kind === "manager" && !fixed.has(r.key));
   const managers = new Map();
-  for (const id of autoManager.length ? recipientIds : []) managers.set(id, await managerOf(id));
-  const allIds = ids([...recipientIds, ...fixedSet, ...managers.values()]);
-  const users = new Map((await User.findAll({ where: { id: allIds } })).map((u) => [u.id, u]));
-  const userFor = (id, role) => {
-    const u = users.get(Number(id));
-    if (!u) throw fail("signers", `Someone chosen for ${role.label} wasn't found`);
-    if (u.status !== "active") throw fail("signers", `${u.fullName()} can't sign in yet, so can't fill in ${role.label}`);
-    return u;
-  };
+  if (autoManager.length) for (const p of recipients) managers.set(p.userId, await managerOf(p.userId));
+  const people = [...recipients, ...fixed.values()];
+  const userIds = ids([...people.map((p) => p.userId), ...managers.values()]);
+  const users = new Map((await User.findAll({ where: { id: userIds } })).map((u) => [u.id, u]));
 
-  const noManager = recipientIds.filter((id) => managers.has(id) && !managers.get(id));
+  await checkNotMembers(people.filter((p) => p.outside).map((p) => p.outside.email), "signers");
+
+  const noManager = recipients.filter((p) => managers.has(p.userId) && !managers.get(p.userId));
   if (noManager.length) {
-    const names = noManager.slice(0, 3).map((id) => users.get(id)?.fullName() ?? "Someone");
+    const names = noManager.slice(0, 3).map((p) => users.get(p.userId)?.fullName() ?? "Someone");
     const more = noManager.length > 3 ? ` and ${noManager.length - 3} more` : "";
     throw fail(
       "signers",
@@ -352,38 +390,42 @@ async function checkSigners(request, input) {
     );
   }
 
-  const row = (role, i, user) => ({
-    role_key: role.key,
-    role_label: role.label,
-    // In order: one turn per part. Any order: everyone at once.
-    sign_order: request.signing_order === "in_order" ? i + 1 : 1,
-    user_id: user.id,
-    name: user.fullName(),
-    email: user.email,
-    status: "waiting",
-  });
-
-  const build = (recipientId) => {
-    const used = new Set();
-    return request.roles.map((role, i) => {
-      let id;
-      if (role === recipient) id = recipientId;
-      else if (fixedIds.has(role.key)) id = fixedIds.get(role.key);
-      else id = managers.get(recipientId);
-      const user = userFor(id, role);
-      if (used.has(user.id)) {
-        const employee = users.get(recipientId);
-        throw fail(
-          "signers",
-          `${user.fullName()} would fill in two parts of ${employee ? `${employee.fullName()}'s` : "one"} copy. Choose someone else for one of them.`,
-        );
-      }
-      used.add(user.id);
-      return row(role, i, user);
-    });
+  // A signer row for a person in a part
+  const rowFor = (role, i, p) => {
+    const base = {
+      role_key: role.key,
+      role_label: role.label,
+      // In order: one turn per part. Any order: everyone at once.
+      sign_order: request.signing_order === "in_order" ? i + 1 : 1,
+      status: "waiting",
+    };
+    if (p.outside) return { ...base, user_id: null, name: p.outside.name, email: p.outside.email, outside: true };
+    const u = users.get(Number(p.userId));
+    if (!u) throw fail("signers", `Someone chosen for ${role.label} wasn't found`);
+    if (u.status !== "active") throw fail("signers", `${u.fullName()} can't sign in yet, so can't fill in ${role.label}. Add them by email as someone outside the company instead.`);
+    return { ...base, user_id: u.id, name: u.fullName(), email: u.email, outside: false };
   };
 
-  return recipient ? recipientIds.map(build) : [build(null)];
+  const build = (recipientPerson) => {
+    const used = new Set();
+    const rows = request.roles.map((role, i) => {
+      let p;
+      if (role === recipient) p = recipientPerson;
+      else if (fixed.has(role.key)) p = fixed.get(role.key);
+      else p = { userId: managers.get(recipientPerson.userId) };
+      const row = rowFor(role, i, p);
+      const key = keyOf(p);
+      if (used.has(key)) {
+        const whose = recipientPerson ? rowFor(recipient, 0, recipientPerson).name : null;
+        throw fail("signers", `${row.name} would fill in two parts of ${whose ? `${whose}'s` : "one"} copy. Choose someone else for one of them.`);
+      }
+      used.add(key);
+      return row;
+    });
+    return rows;
+  };
+
+  return recipient ? recipients.map(build) : [build(null)];
 }
 
 // ---------------------------------------------------------------------------
@@ -411,18 +453,21 @@ async function openNextTurn(request, transaction) {
 const dueText = (request) => (request.due_date ? moment(request.due_date, "YYYY-MM-DD").format("ddd D MMM YYYY") : null);
 const paragraph = (text) => (text ? `<p>${escapeHtml(text).replace(/\r?\n/g, "<br />")}</p>` : "");
 
-// Asks each signer whose turn it is (or reminds them)
-function askSigners(company, request, signers, { reminder = false, sender = null } = {}) {
+// Asks each signer whose turn it is (or reminds them). People outside the
+// company get their private link, which then works for another 30 days.
+async function askSigners(company, request, signers, { reminder = false, sender = null } = {}) {
   const due = dueText(request);
   for (const s of signers) {
     if (!s.email) continue;
-    sendQuietly(company, s.email, reminder ? "signingReminder" : "signingRequest", {
+    if (s.outside) await s.update({ link_expires_at: outsideLinks.linkUntil() });
+    const template = s.outside ? (reminder ? "signingReminderOutside" : "signingRequestOutside") : reminder ? "signingReminder" : "signingRequest";
+    sendQuietly(company, s.email, template, {
       first_name: firstName(s),
       title: request.title,
       sender: sender ?? `${company.name} HR`,
       message_html: reminder ? "" : paragraph(request.message),
       due_html: due ? `<p>Please complete it by <strong>${escapeHtml(due)}</strong>.</p>` : "",
-      button: { label: "Open and sign", url: signUrl(request.id) },
+      button: { label: "Open and sign", url: s.outside ? outsideLinks.linkUrl(s) : signUrl(request.id) },
     });
   }
 }
@@ -474,7 +519,7 @@ async function sendRequest(ctx, request, { signers: input, category_id }) {
   });
 
   const sender = ctx.user.fullName();
-  for (const t of opened) askSigners(ctx.company, t.copy, t.signers, { sender });
+  for (const t of opened) await askSigners(ctx.company, t.copy, t.signers, { sender });
   return request.reload();
 }
 
@@ -592,7 +637,7 @@ async function submitValues(ctx, request, signer, values, meta) {
   });
 
   const sender = await senderOf(request);
-  askSigners(ctx.company, request, opened, { sender: sender?.fullName() });
+  await askSigners(ctx.company, request, opened, { sender: sender?.fullName() });
   await finishIfDone(ctx.company, request.id).catch((e) => console.error(`Signing request ${request.id}: finishing failed`, e));
   return request.reload();
 }
@@ -654,7 +699,7 @@ async function cancelRequest(ctx, request, reason) {
   const asked = await SigningSigner.findAll({ where: { request_id: request.id, status: ["pending", "completed"] } });
   await request.update({ status: "cancelled", cancelled_at: new Date(), cancel_reason: why });
   for (const s of asked) {
-    if (!s.email || Number(s.user_id) === Number(ctx.user.id)) continue;
+    if (!s.email || (s.user_id && Number(s.user_id) === Number(ctx.user.id))) continue;
     sendQuietly(ctx.company, s.email, "signingCancelled", {
       first_name: firstName(s),
       title: request.title,
@@ -671,7 +716,7 @@ async function remindSigners(ctx, request) {
   if (request.status !== "sent") throw new Error("Only documents still out for signing can be reminded");
   const pending = await SigningSigner.findAll({ where: { request_id: request.id, status: "pending" } });
   const sender = await senderOf(request);
-  askSigners(ctx.company, request, pending, { reminder: true, sender: sender?.fullName() });
+  await askSigners(ctx.company, request, pending, { reminder: true, sender: sender?.fullName() });
   const now = new Date();
   for (const s of pending) await s.update({ reminded_at: now });
   return pending.length;
@@ -679,22 +724,43 @@ async function remindSigners(ctx, request) {
 
 /**
  * Gives a signer's part to someone else (they left, or are away), before
- * they've finished it. If it's their turn, the new person is asked now.
+ * they've finished it: `to` is { user_id } or { outside: { name, email } }.
+ * Their old link (if they were outside the company) stops working. If it's
+ * their turn, the new person is asked now.
  */
-async function reassignSigner(ctx, request, signer, userId) {
+async function reassignSigner(ctx, request, signer, to = {}) {
   if (request.status !== "sent") throw new Error("Only documents still out for signing can be changed");
   if (!["waiting", "pending"].includes(signer.status)) throw new Error("This part has already been finished");
-  const user = blank(userId) ? null : await User.findByPk(userId);
-  if (!user) throw fail("user_id", "Choose someone");
-  if (user.status !== "active") throw fail("user_id", `${user.fullName()} can't sign in yet`);
-  if (user.id === signer.user_id) throw fail("user_id", `${user.fullName()} already fills in this part`);
-  const clash = await SigningSigner.findOne({ where: { request_id: request.id, user_id: user.id } });
-  if (clash) throw fail("user_id", `${user.fullName()} already fills in ${clash.role_label}`);
+  const others = await SigningSigner.findAll({ where: { request_id: request.id, id: { [Op.ne]: signer.id } } });
+
+  let person;
+  if (to.outside) {
+    const [p] = checkOutside([to.outside], { label: signer.role_label });
+    if (!p) throw fail("outside", "Add their name and email");
+    if (signer.outside && signer.email === p.email) throw fail("outside", `${p.name} already fills in this part`);
+    await checkNotMembers([p.email], "outside");
+    const clash = others.find((o) => o.outside && o.email === p.email);
+    if (clash) throw fail("outside", `${p.name} already fills in ${clash.role_label}`);
+    person = { user_id: null, name: p.name, email: p.email, outside: true };
+  } else {
+    const user = blank(to.user_id) ? null : await User.findByPk(to.user_id);
+    if (!user) throw fail("user_id", "Choose someone");
+    if (user.status !== "active") throw fail("user_id", `${user.fullName()} can't sign in yet`);
+    if (user.id === signer.user_id) throw fail("user_id", `${user.fullName()} already fills in this part`);
+    const clash = others.find((o) => Number(o.user_id) === Number(user.id));
+    if (clash) throw fail("user_id", `${user.fullName()} already fills in ${clash.role_label}`);
+    person = { user_id: user.id, name: user.fullName(), email: user.email, outside: false };
+  }
 
   await signer.update({
-    user_id: user.id,
-    name: user.fullName(),
-    email: user.email,
+    ...person,
+    link_version: signer.link_version + 1,
+    link_expires_at: null,
+    code_hash: null,
+    code_sent_at: null,
+    code_expires_at: null,
+    code_attempts: 0,
+    verified_at: null,
     viewed_at: null,
     ip: null,
     user_agent: null,
@@ -704,7 +770,7 @@ async function reassignSigner(ctx, request, signer, userId) {
   });
   if (signer.status === "pending") {
     const sender = await senderOf(request);
-    askSigners(ctx.company, request, [signer], { sender: sender?.fullName() });
+    await askSigners(ctx.company, request, [signer], { sender: sender?.fullName() });
   }
   return signer;
 }
@@ -766,12 +832,17 @@ async function finishIfDone(company, requestId) {
 
   await fileForEmployees(request, signers, buffer, name);
 
+  const downloadUntil = outsideLinks.linkUntil(completedAt);
   for (const s of signers) {
     if (!s.email) continue;
-    sendQuietly(company, s.email, "signingCompleted", {
+    if (s.outside) await s.update({ link_expires_at: downloadUntil });
+    sendQuietly(company, s.email, s.outside ? "signingCompletedOutside" : "signingCompleted", {
       first_name: firstName(s),
       title: request.title,
-      button: { label: "See the signed copy", url: signUrl(request.id) },
+      until: moment(downloadUntil).format("D MMMM YYYY"),
+      button: s.outside
+        ? { label: "Download the signed copy", url: outsideLinks.linkUrl(s) }
+        : { label: "See the signed copy", url: signUrl(request.id) },
     });
   }
   await tellSenderDone(company, request, signers);
@@ -859,7 +930,7 @@ async function autoReminders(companyId, today) {
       const due = REMINDER_DAYS.filter((d) => days >= d).length;
       if (due <= s.reminders_sent) continue;
       const sender = await senderOf(s.request);
-      askSigners(company, s.request, [s], { reminder: true, sender: sender?.fullName() });
+      await askSigners(company, s.request, [s], { reminder: true, sender: sender?.fullName() });
       await s.update({ reminders_sent: due, reminded_at: new Date() });
       count += 1;
     }

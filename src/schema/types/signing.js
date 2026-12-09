@@ -11,6 +11,7 @@ const {
 } = require("graphql");
 const { models } = require("../../../database/models");
 const { UserType } = require("./people");
+const { PublicCompanyType } = require("./company");
 const { fileUrl } = require("../../helpers/files");
 const s = require("../../helpers/signing");
 
@@ -77,10 +78,20 @@ const SigningValueInput = new GraphQLInputObjectType({
   },
 });
 
+const SigningOutsideInput = new GraphQLInputObjectType({
+  name: "SigningOutsideInput",
+  description: "Someone outside the company, who signs through a private link emailed to them",
+  fields: { name: { type: nn(GraphQLString) }, email: { type: nn(GraphQLString) } },
+});
+
 const SigningSignerInput = new GraphQLInputObjectType({
   name: "SigningSignerInput",
   fields: {
     role_key: { type: nn(GraphQLString) },
+    outside: {
+      type: new GraphQLList(nn(SigningOutsideInput)),
+      description: "An Outside part: one person, or several when it's the part that goes to many (each gets their own copy)",
+    },
     user_id: { type: GraphQLID, description: "One person. Leave a Manager part empty for each employee's own manager." },
     user_ids: { type: new GraphQLList(nn(GraphQLID)), description: "The Employee part only: each person gets their own copy" },
     department_ids: {
@@ -111,6 +122,9 @@ const SigningSignerType = new GraphQLObjectType({
     decline_reason: { type: GraphQLString },
     reminded_at: iso("reminded_at"),
     reminders_sent: { type: nn(GraphQLInt) },
+    outside: { type: nn(GraphQLBoolean), description: "Outside the company: signs through a private link" },
+    verified_at: { ...iso("verified_at"), description: "When they first confirmed the code emailed to them (outside only)" },
+    link_expires_at: { ...iso("link_expires_at"), description: "When their private link stops working (outside only)" },
     ip: { type: GraphQLString, description: "Only for people with signing.send", resolve: async (r, _, c) => ((await sees(c)) ? r.ip : null) },
   },
 });
@@ -215,7 +229,50 @@ const UserSignatureType = new GraphQLObjectType({
   fields: { signature: { type: GraphQLString }, initials: { type: GraphQLString } },
 });
 
+// 👉 For people outside the company, on the public page their link opens
+
+const OutsideSigningType = new GraphQLObjectType({
+  name: "OutsideSigning",
+  description: "What a private signing link is for, before the code is confirmed",
+  fields: {
+    company: { type: nn(PublicCompanyType) },
+    title: { type: nn(GraphQLString) },
+    name: { type: nn(GraphQLString), description: "Who the link is for" },
+    email_hint: { type: nn(GraphQLString), description: "Their email, partly hidden: where the code goes" },
+    state: {
+      type: nn(GraphQLString),
+      description:
+        "open (their turn) | waiting (not their turn yet) | done (they finished, others haven't) | completed (signed copy to download) | declined | cancelled | expired",
+    },
+  },
+});
+
+const OutsideSigningDocumentType = new GraphQLObjectType({
+  name: "OutsideSigningDocument",
+  description: "The document behind a private link, once the code is confirmed",
+  fields: {
+    title: { type: nn(GraphQLString) },
+    message: { type: GraphQLString },
+    status: { type: nn(GraphQLString), description: "sent | completed | declined | cancelled" },
+    due_date: { type: GraphQLString },
+    allow_decline: { type: nn(GraphQLBoolean) },
+    pages: { type: list(SigningPageType) },
+    roles: { type: list(SigningRoleType) },
+    my_role_key: { type: nn(GraphQLString) },
+    my_status: { type: nn(GraphQLString), description: "waiting | pending | completed | declined" },
+    name: { type: nn(GraphQLString) },
+    fields: { type: list(SigningFieldType) },
+    file_name: { type: nn(GraphQLString) },
+    file_url: { type: GraphQLString, description: "The original PDF; a link that works for 15 minutes" },
+    completed_url: { type: GraphQLString, description: "The signed PDF, once completed" },
+    completed_sha256: { type: GraphQLString },
+  },
+});
+
 module.exports = {
+  OutsideSigningType,
+  OutsideSigningDocumentType,
+  SigningOutsideInput,
   SigningRoleType,
   SigningRoleInput,
   SigningPageType,

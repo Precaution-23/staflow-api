@@ -31,6 +31,15 @@ module.exports = (sequelize, DataTypes) => {
       user_agent: DataTypes.STRING(500),
       reminders_sent: { type: DataTypes.INTEGER, defaultValue: 0 },
       reminded_at: DataTypes.DATE,
+      // Outside the company: a link and a one-time code instead of an account
+      outside: { type: DataTypes.BOOLEAN, defaultValue: false },
+      link_version: { type: DataTypes.INTEGER, defaultValue: 1 },
+      link_expires_at: DataTypes.DATE,
+      code_hash: DataTypes.STRING(64),
+      code_sent_at: DataTypes.DATE,
+      code_expires_at: DataTypes.DATE,
+      code_attempts: { type: DataTypes.INTEGER, defaultValue: 0 },
+      verified_at: DataTypes.DATE,
     },
     { sequelize, modelName: "SigningSigner", tableName: "signing_signers" },
   );

@@ -249,6 +249,40 @@ signingCompleted:
     <p>Everyone has now signed <strong>{{title}}</strong>. You can see and download the signed copy in StaFlow.</p>
     {{button_html}}
 
+signingRequestOutside:
+  subject: "Please sign: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} at {{company_name}} has sent you <strong>{{title}}</strong> to fill in and sign.</p>
+    {{message_html}}
+    {{due_html}}
+    <p>You don't need an account. Open the document with the button below; we'll email you a code to confirm it's you. The link is just for you, so please don't forward this email.</p>
+    {{button_html}}
+
+signingReminderOutside:
+  subject: "Reminder: please sign {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} at {{company_name}} is still waiting for you to fill in and sign <strong>{{title}}</strong>.</p>
+    {{due_html}}
+    <p>The link is just for you, so please don't forward this email.</p>
+    {{button_html}}
+
+signingCompletedOutside:
+  subject: "Signed by everyone: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Everyone has now signed <strong>{{title}}</strong>. You can download the signed copy until {{until}}; we'll email you a code to confirm it's you first.</p>
+    {{button_html}}
+
+signingCode:
+  subject: "Your code: {{code}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Your code to open <strong>{{title}}</strong> is:</p>
+    <p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:16px 0;">{{code}}</p>
+    <p>It works for 10 minutes. If you didn't ask for it, you can ignore this email.</p>
+
 signingSenderDone:
   subject: "Signed by everyone: {{title}}"
   body: |

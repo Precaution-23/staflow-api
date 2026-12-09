@@ -311,6 +311,11 @@ function drawSummary(pdf, request, signers, fonts, timeZone) {
   for (const s of signers) {
     line(`${s.role_label}: ${s.name}`, { size: 11, bold: true, gap: 3 });
     if (s.email) line(`Email: ${s.email}`);
+    if (s.outside) {
+      line(`Identity: outside the company; confirmed with a one-time code sent to their email${s.verified_at ? `, ${when(s.verified_at)}` : ""}`);
+    } else {
+      line("Identity: signed in to their StaFlow account");
+    }
     line(`Opened: ${when(s.viewed_at)}`);
     line(`Completed: ${when(s.completed_at)}`);
     if (s.methods?.length) line(`Signature: ${s.methods.join(", ")}`);
@@ -320,7 +325,7 @@ function drawSummary(pdf, request, signers, fonts, timeZone) {
   }
 
   line(
-    `This document was filled in and signed electronically in StaFlow for ${request.company_name}. Each person signed in to their own account to complete their part. The values were written onto the original file, which is kept unchanged.`,
+    `This document was filled in and signed electronically in StaFlow for ${request.company_name}. ${signers.some((s) => s.outside) ? "Each person in the company signed in to their own account; each person outside it opened a private link sent to their email and confirmed a one-time code sent there" : "Each person signed in to their own account"} to complete their part. The values were written onto the original file, which is kept unchanged.`,
     { size: 8, color: grey }
   );
 }
