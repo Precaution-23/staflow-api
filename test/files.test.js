@@ -68,9 +68,9 @@ test("a program renamed to .pdf is refused and removed", async () => {
 
 test("types and sizes outside the rules are refused before uploading", async () => {
   const exe = await api.gql(REQUEST, { area: "document", name: "x.exe", type: "application/x-msdownload", size: 10 }, tokenFor(aStaff));
-  assert.match(exe.errors[0].message, /Choose a PDF, Word, PNG, JPG or WebP file/);
-  const big = await api.gql(REQUEST, { area: "document", name: "x.pdf", type: "application/pdf", size: 11 * 1024 * 1024 }, tokenFor(aStaff));
-  assert.match(big.errors[0].message, /10 MB or smaller/);
+  assert.match(exe.errors[0].message, /Choose a PDF, Word, Excel, PowerPoint, PNG, JPG or WebP file/);
+  const big = await api.gql(REQUEST, { area: "document", name: "x.pdf", type: "application/pdf", size: 21 * 1024 * 1024 }, tokenFor(aStaff));
+  assert.match(big.errors[0].message, /20 MB or smaller/);
   const image = await api.gql(REQUEST, { area: "logo", name: "x.png", type: "image/png", size: 10 }, tokenFor(a.owner));
   assert.match(image.errors[0].message, /through the API/);
 });

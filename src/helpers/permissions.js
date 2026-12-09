@@ -42,6 +42,18 @@ const PERMISSIONS = [
     title: "Manage time off",
     description: "See everyone's requests and balances, record time off for people, add or remove days, and cancel leave",
   },
+  {
+    key: "documents.manage",
+    area: "Documents",
+    title: "Manage company documents",
+    description: "Upload, share and delete company documents and folders; see who has confirmed reading them and remind people",
+  },
+  {
+    key: "documents.people",
+    area: "Documents",
+    title: "Everyone's personal documents",
+    description: "See, add and delete anyone's personal documents, HR-only ones included, and manage the categories",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);

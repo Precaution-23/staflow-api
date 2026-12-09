@@ -193,3 +193,34 @@ timeOffHolidayReminder:
     {{this_year_html}}
     {{next_year_html}}
     {{button_html}}
+
+documentMustRead:
+  subject: "Please read: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>There's a document for you to read: <strong>{{title}}</strong>. Once you've read it, confirm it in StaFlow.</p>
+    {{description_html}}
+    {{button_html}}
+
+documentReadReminder:
+  subject: "Reminder: please read {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>You haven't yet confirmed reading <strong>{{title}}</strong>. Please read it and confirm in StaFlow.</p>
+    {{description_html}}
+    {{button_html}}
+
+documentExpiring:
+  subject: "Your {{title}} expires {{when}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Your <strong>{{title}}</strong> expires on {{date}} ({{when}}). Please get a new one and share it with HR.</p>
+    {{button_html}}
+
+documentExpiringHr:
+  subject: "{{count}} expiring soon"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p>These documents expire soon:</p>
+    {{documents_html}}
+    {{button_html}}

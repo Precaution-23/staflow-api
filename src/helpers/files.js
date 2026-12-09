@@ -14,6 +14,9 @@ const { File } = models;
 // Every file gets a row in `files`, so each company's storage can be
 // counted and cleaned up.
 
+const OLE = [0xd0, 0xcf, 0x11, 0xe0];
+const ZIP = [0x50, 0x4b, 0x03, 0x04];
+
 // 👉 Types we accept, with the bytes each real file starts with, so a
 // renamed executable can't pass as a PDF (as in yep-api's helpers/files.js)
 const TYPES = {
@@ -30,14 +33,26 @@ const TYPES = {
     is: (b) => /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(b.subarray(0, 2048).toString("utf-8").replace(/^﻿/, "")),
   },
   "application/pdf": { ext: "pdf", label: "PDF", is: (b) => b.subarray(0, 4).toString() === "%PDF" },
-  "application/msword": { ext: "doc", label: "Word", is: (b) => starts(b, [0xd0, 0xcf, 0x11, 0xe0]) },
+  "application/msword": { ext: "doc", label: "Word", is: (b) => starts(b, OLE) },
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
     ext: "docx",
     label: "Word",
-    is: (b) => starts(b, [0x50, 0x4b, 0x03, 0x04]),
+    is: (b) => starts(b, ZIP),
+  },
+  // Older Office files share one container format, and the newer ones are
+  // zip files, so the first bytes say which family, not which app
+  "application/vnd.ms-excel": { ext: "xls", label: "Excel", is: (b) => starts(b, OLE) },
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { ext: "xlsx", label: "Excel", is: (b) => starts(b, ZIP) },
+  "application/vnd.ms-powerpoint": { ext: "ppt", label: "PowerPoint", is: (b) => starts(b, OLE) },
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+    ext: "pptx",
+    label: "PowerPoint",
+    is: (b) => starts(b, ZIP),
   },
 };
-const starts = (buffer, bytes) => bytes.every((x, i) => buffer[i] === x);
+function starts(buffer, bytes) {
+  return bytes.every((x, i) => buffer[i] === x);
+}
 
 const IMAGES = ["image/png", "image/jpeg", "image/webp"];
 const DOCUMENTS = [
@@ -45,11 +60,20 @@ const DOCUMENTS = [
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
+// Documents (Phase 3) also take Excel and PowerPoint
+const OFFICE = [
+  ...DOCUMENTS,
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+];
 
 // 👉 What each kind of upload allows. `who`: "hr" (company files: people with
 // company.branding), "self_or_hr" (the person it belongs to, or people
-// with people.private) or "self_or_timeoff" (the person, or people with
-// timeoff.manage). `image` sets how
+// with people.private), "self_or_timeoff" (the person, or people with
+// timeoff.manage), "self_or_documents" (the person, or people with
+// documents.people) or "documents" (documents.manage). `image` sets how
 // storeImage() resizes it.
 const UPLOAD_RULES = {
   logo: {
@@ -84,12 +108,22 @@ const UPLOAD_RULES = {
     maxMb: 2,
     image: { square: 256, format: "jpeg", cover: true },
   },
+  // A personal document (helpers/documents.js decides who sees each one;
+  // this only decides who can upload for whom)
   document: {
     bucket: "private",
     owner: "user",
-    who: "self_or_hr",
-    types: [...DOCUMENTS, ...IMAGES],
-    maxMb: 10,
+    who: "self_or_documents",
+    types: [...OFFICE, ...IMAGES],
+    maxMb: 20,
+  },
+  // A company document or a new version of one
+  company_document: {
+    bucket: "private",
+    owner: "company",
+    who: "documents",
+    types: [...OFFICE, ...IMAGES],
+    maxMb: 25,
   },
   // A time off request's supporting document (a sick note). Who can open
   // it follows the request (helpers/timeOff.js), not this rule.
@@ -118,6 +152,8 @@ function allowed(ctx, rule, ownerId) {
   if (rule.who === "hr") return ctx.can("company.branding");
   if (rule.who === "self_or_hr") return ctx.can("people.private") || Number(ownerId) === Number(ctx.user.id);
   if (rule.who === "self_or_timeoff") return ctx.can("timeoff.manage") || Number(ownerId) === Number(ctx.user.id);
+  if (rule.who === "self_or_documents") return ctx.can("documents.people") || Number(ownerId) === Number(ctx.user.id);
+  if (rule.who === "documents") return ctx.can("documents.manage");
   return false;
 }
 
@@ -352,6 +388,7 @@ async function cleanupPendingUploads(hours = 24) {
 
 module.exports = {
   TYPES,
+  OFFICE,
   cleanupPendingUploads,
   UPLOAD_RULES,
   decodeBase64,

@@ -1,14 +1,14 @@
 const moment = require("moment");
 const { Op } = require("sequelize");
-const { sequelize, models } = require("../../database/models");
+const { models } = require("../../database/models");
 const tenancy = require("../utils/tenancy");
 const { sendEmail, escapeHtml, webUrl } = require("../helpers/email");
 const t = require("../helpers/timeOff");
 
 // Time off's daily emails, per company. Each function runs as one company
 // for one local date, so they can be run by hand (and tested) for any day.
-// Running one twice on the same day sends twice: dailyRun() below is called
-// hourly and runs a company's jobs once, in the hour it turns 8am there.
+// Running one twice on the same day sends twice: jobs/daily.js runs a
+// company's jobs once a day, in the hour it turns 8am there.
 
 const { TimeOffRequest, EmployeeProfile, User, Company } = models;
 const FMT = "YYYY-MM-DD";
@@ -18,7 +18,6 @@ const list = (items) => `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>`
 const REMIND_AFTER_DAYS = [2, 5, 10];
 // People get a reminder this many days before their leave year ends
 const UNUSED_BEFORE_DAYS = [30, 7];
-const HOUR = 8;
 
 const line = (r) =>
   `<strong>${escapeHtml(r.user.fullName())}</strong>: ${escapeHtml(r.type.name)}, ${escapeHtml(t.whenText(r))} (${t.formatDays(r.days)})`;
@@ -163,20 +162,4 @@ async function runDaily(companyId, today) {
   });
 }
 
-// Hourly: runs the jobs of every company where it has just turned 8am
-async function dailyRun(now = new Date()) {
-  const companies = await sequelize.query("SELECT * FROM staflow_job_companies()", { type: sequelize.QueryTypes.SELECT });
-  for (const c of companies) {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat("en-CA", { timeZone: c.timezone, hour: "numeric", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit" })
-        .formatToParts(now)
-        .map((p) => [p.type, p.value]),
-    );
-    if (Number(parts.hour) !== HOUR) continue;
-    await runDaily(c.id, `${parts.year}-${parts.month}-${parts.day}`).catch((e) =>
-      console.error(`Time off jobs failed for company ${c.id}`, e),
-    );
-  }
-}
-
-module.exports = { remindApprovers, weeklyDigest, remindUnused, remindHolidays, runDaily, dailyRun };
+module.exports = { remindApprovers, weeklyDigest, remindUnused, remindHolidays, runDaily };
