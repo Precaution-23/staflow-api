@@ -224,3 +224,56 @@ documentExpiringHr:
     <p>These documents expire soon:</p>
     {{documents_html}}
     {{button_html}}
+
+signingRequest:
+  subject: "Please sign: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} has sent you <strong>{{title}}</strong> to fill in and sign.</p>
+    {{message_html}}
+    {{due_html}}
+    {{button_html}}
+
+signingReminder:
+  subject: "Reminder: please sign {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} is still waiting for you to fill in and sign <strong>{{title}}</strong>.</p>
+    {{due_html}}
+    {{button_html}}
+
+signingCompleted:
+  subject: "Signed by everyone: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Everyone has now signed <strong>{{title}}</strong>. You can see and download the signed copy in StaFlow.</p>
+    {{button_html}}
+
+signingSenderDone:
+  subject: "Signed by everyone: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Everyone has now signed <strong>{{title}}</strong>. The signed copy is ready.</p>
+    {{button_html}}
+
+signingBatchDone:
+  subject: "All copies finished: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Every copy of <strong>{{title}}</strong> you sent has now finished. {{summary}}</p>
+    {{button_html}}
+
+signingDeclined:
+  subject: "Declined: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{name}} declined to sign <strong>{{title}}</strong>, so it has stopped. Their reason:</p>
+    {{reason_html}}
+    {{button_html}}
+
+signingCancelled:
+  subject: "Cancelled: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p><strong>{{title}}</strong> has been cancelled, so there's nothing more for you to do with it.</p>
+    {{reason_html}}

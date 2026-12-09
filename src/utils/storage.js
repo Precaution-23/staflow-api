@@ -21,6 +21,7 @@ const path = require("path");
 //     → { url, method, headers }
 //   stat(bucket, path) → { size, contentType } or null
 //   readStart(bucket, path, bytes) → Buffer (the first bytes, to check type)
+//   read(bucket, path) → Buffer (the whole file, e.g. a PDF to sign)
 //   remove(bucket, path)
 
 const apiUrl = () => (process.env.API_URL || "http://localhost:3010").replace(/\/+$/, "");
@@ -103,6 +104,8 @@ const local = {
       await handle.close();
     }
   },
+
+  read: (bucket, objectPath) => fs.promises.readFile(localPath(bucket, objectPath)),
 
   async remove(bucket, objectPath) {
     const full = localPath(bucket, objectPath);
@@ -187,6 +190,11 @@ const gcs = {
 
   async readStart(bucket, objectPath, bytes) {
     const [buffer] = await gcsBucket(bucket).file(objectPath).download({ start: 0, end: bytes - 1 });
+    return buffer;
+  },
+
+  async read(bucket, objectPath) {
+    const [buffer] = await gcsBucket(bucket).file(objectPath).download();
     return buffer;
   },
 

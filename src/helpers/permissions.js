@@ -54,6 +54,12 @@ const PERMISSIONS = [
     title: "Everyone's personal documents",
     description: "See, add and delete anyone's personal documents, HR-only ones included, and manage the categories",
   },
+  {
+    key: "signing.send",
+    area: "Documents",
+    title: "Send documents for signing",
+    description: "Send PDFs to people to fill in and sign, keep templates, and follow, remind, reassign and cancel every one sent",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);

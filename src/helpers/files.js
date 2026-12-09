@@ -71,7 +71,7 @@ const OFFICE = [
 
 // 👉 What each kind of upload allows. `who`: "hr" (company files: people with
 // company.branding), "self_or_hr" (the person it belongs to, or people
-// with people.private), "self_or_timeoff" (the person, or people with
+// with people.private), "signing" (signing.send), "self_or_timeoff" (the person, or people with
 // timeoff.manage), "self_or_documents" (the person, or people with
 // documents.people) or "documents" (documents.manage). `image` sets how
 // storeImage() resizes it.
@@ -125,6 +125,15 @@ const UPLOAD_RULES = {
     types: [...OFFICE, ...IMAGES],
     maxMb: 25,
   },
+  // A PDF to send for signing, and the finished copy. Who can open them
+  // follows the request (helpers/signing.js), not this rule.
+  signing: {
+    bucket: "private",
+    owner: "company",
+    who: "signing",
+    types: ["application/pdf"],
+    maxMb: 10,
+  },
   // A time off request's supporting document (a sick note). Who can open
   // it follows the request (helpers/timeOff.js), not this rule.
   time_off: {
@@ -154,6 +163,7 @@ function allowed(ctx, rule, ownerId) {
   if (rule.who === "self_or_timeoff") return ctx.can("timeoff.manage") || Number(ownerId) === Number(ctx.user.id);
   if (rule.who === "self_or_documents") return ctx.can("documents.people") || Number(ownerId) === Number(ctx.user.id);
   if (rule.who === "documents") return ctx.can("documents.manage");
+  if (rule.who === "signing") return ctx.can("signing.send");
   return false;
 }
 
@@ -387,6 +397,7 @@ async function cleanupPendingUploads(hours = 24) {
 }
 
 module.exports = {
+  objectPath,
   TYPES,
   OFFICE,
   cleanupPendingUploads,
