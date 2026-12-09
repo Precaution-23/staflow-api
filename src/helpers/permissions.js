@@ -24,6 +24,24 @@ const PERMISSIONS = [
   },
   { key: "company.branding", area: "Company", title: "Branding", description: "Colours, logo, icon and the sign-in page" },
   { key: "roles.manage", area: "Access", title: "Manage roles", description: "Create and change roles, and give people roles" },
+  {
+    key: "timeoff.settings",
+    area: "Time off",
+    title: "Time off settings",
+    description: "Leave types, the working week, public holidays, the leave year and approval steps",
+  },
+  {
+    key: "timeoff.approve_all",
+    area: "Time off",
+    title: "Approve anyone's time off",
+    description: "Decide any request, pass it to another approver, and see everyone's leave types. Gets HR's time off emails",
+  },
+  {
+    key: "timeoff.manage",
+    area: "Time off",
+    title: "Manage time off",
+    description: "See everyone's requests and balances, record time off for people, add or remove days, and cancel leave",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);

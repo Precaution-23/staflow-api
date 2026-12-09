@@ -10,7 +10,7 @@ const {
 const { models } = require("../../../database/models");
 const { FileType } = require("./files");
 const { canSeePersonal } = require("../../helpers/people");
-const { managerOf } = require("../../helpers/orgChart");
+const { managerOf, reportsOf } = require("../../helpers/orgChart");
 
 const { User, File, EmployeeProfile, DepartmentMember, Department, EmergencyContact } = models;
 
@@ -116,6 +116,11 @@ const UserType = new GraphQLObjectType({
         const id = await managerOf(u.id);
         return id ? User.findByPk(id) : null;
       },
+    },
+    manages_people: {
+      ...nnBool,
+      description: "Someone reports to them, so they approve time off",
+      resolve: async (u) => (await reportsOf(u.id)).length > 0,
     },
     profile: personal(ProfileType, async (u) => (await profileOf(u)) ?? {}),
     emergency_contacts: personal(new GraphQLList(new GraphQLNonNull(EmergencyContactType)), (u) =>

@@ -104,3 +104,92 @@ passwordChanged:
     <p>Hi {{first_name}},</p>
     <p>The password for your StaFlow account at {{company_name}} was just changed, and you've been signed out everywhere else.</p>
     <p>If this wasn't you, reset your password straight away and let {{company_name}}'s HR team know.</p>
+
+# 👉 Time off (src/helpers/timeOff.js and src/jobs/timeOff.js)
+
+timeOffRequested:
+  subject: "Time off request from {{employee}}"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p><strong>{{employee}}</strong> has asked for {{type}} leave: {{when}} ({{days}}).</p>
+    {{reason_html}}
+    {{manager_html}}
+    {{button_html}}
+
+timeOffDecided:
+  subject: "Your {{type}} leave was {{outcome}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{decider}} {{outcome}} your {{type}} leave: {{when}} ({{days}}).</p>
+    {{note_html}}
+    {{button_html}}
+
+timeOffRecorded:
+  subject: "{{type}} leave recorded for you"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{recorder}} recorded {{type}} leave for you: {{when}} ({{days}}).</p>
+    <p>If this doesn't look right, talk to HR.</p>
+    {{button_html}}
+
+timeOffWithdrawn:
+  subject: "{{employee}} withdrew a time off request"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p><strong>{{employee}}</strong> withdrew their request for {{type}} leave: {{when}} ({{days}}). There's nothing for you to do.</p>
+
+timeOffCancelled:
+  subject: "{{employee}}'s time off was cancelled"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p>{{canceller}} cancelled {{whose_html}} approved {{type}} leave: {{when}}.</p>
+
+timeOffCancelledForEmployee:
+  subject: "Your {{type}} leave was cancelled"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{canceller}} cancelled your approved {{type}} leave: {{when}}. The days are back in your balance.</p>
+    {{button_html}}
+
+timeOffReassigned:
+  subject: "Your {{type}} leave request has a new approver"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Your request for {{type}} leave ({{when}}, {{days}}) is now with <strong>{{approver}}</strong> to decide.</p>
+    {{button_html}}
+
+timeOffApprovalReminder:
+  subject: Time off requests waiting for you
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p>{{count}} still waiting for a decision:</p>
+    {{requests_html}}
+    {{button_html}}
+
+timeOffWeeklyDigest:
+  subject: "Who's off: week of {{week_short}}"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p>Who's off this week, {{week}}:</p>
+    {{off_html}}
+    {{queue_html}}
+    {{button_html}}
+
+timeOffUnusedReminder:
+  subject: You still have leave to take
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Your leave year ends on {{year_end}}, and you still have:</p>
+    {{unused_html}}
+    <p>Unused days don't carry over, so book them before your new leave year starts on {{reset}}.</p>
+    {{button_html}}
+
+timeOffHolidayReminder:
+  subject: "Add {{next}}'s moving public holidays"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p>Holidays whose date moves each year (Easter, Eid and so on) have to be added for {{next}}, so time off counts them correctly.</p>
+    <p>One-off holidays in {{year}}, as a guide:</p>
+    {{this_year_html}}
+    {{next_year_html}}
+    {{button_html}}

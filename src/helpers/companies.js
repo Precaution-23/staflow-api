@@ -63,6 +63,7 @@ async function createCompany(companyValues, ownerValues) {
     );
     await assignEmployeeNumber(owner, transaction);
     await require("./roles").createHrAdminRole(id, transaction);
+    await require("./timeOffDefaults").seedTimeOff(id, company.country, transaction);
     return { company, owner };
   });
 }

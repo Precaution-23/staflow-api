@@ -1,6 +1,7 @@
 const cron = require("node-cron");
 const { cleanupPendingUploads } = require("../helpers/files");
 const { cleanupPendingSignups } = require("../helpers/signups");
+const timeOff = require("./timeOff");
 
 // Scheduled work, started with the API (server clock)
 const JOBS = [
@@ -13,6 +14,13 @@ const JOBS = [
     name: "Remove sign-up links that are a week past expiring",
     schedule: "20 3 * * *",
     run: () => cleanupPendingSignups(),
+  },
+  {
+    // Each company's at 8am its time: approver reminders, unused leave,
+    // Monday's who's off digest, 1 November's holiday reminder
+    name: "Time off reminders",
+    schedule: "2 * * * *",
+    run: () => timeOff.dailyRun(),
   },
 ];
 

@@ -47,8 +47,9 @@ const DOCUMENTS = [
 ];
 
 // 👉 What each kind of upload allows. `who`: "hr" (company files: people with
-// company.branding) or "self_or_hr" (the person it belongs to, or people
-// with people.private). `image` sets how
+// company.branding), "self_or_hr" (the person it belongs to, or people
+// with people.private) or "self_or_timeoff" (the person, or people with
+// timeoff.manage). `image` sets how
 // storeImage() resizes it.
 const UPLOAD_RULES = {
   logo: {
@@ -90,6 +91,15 @@ const UPLOAD_RULES = {
     types: [...DOCUMENTS, ...IMAGES],
     maxMb: 10,
   },
+  // A time off request's supporting document (a sick note). Who can open
+  // it follows the request (helpers/timeOff.js), not this rule.
+  time_off: {
+    bucket: "private",
+    owner: "user",
+    who: "self_or_timeoff",
+    types: [...DOCUMENTS, ...IMAGES],
+    maxMb: 10,
+  },
 };
 
 const describe = (types) => {
@@ -107,6 +117,7 @@ const ruleFor = (area) => {
 function allowed(ctx, rule, ownerId) {
   if (rule.who === "hr") return ctx.can("company.branding");
   if (rule.who === "self_or_hr") return ctx.can("people.private") || Number(ownerId) === Number(ctx.user.id);
+  if (rule.who === "self_or_timeoff") return ctx.can("timeoff.manage") || Number(ownerId) === Number(ctx.user.id);
   return false;
 }
 
