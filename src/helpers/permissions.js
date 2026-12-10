@@ -85,6 +85,12 @@ const PERMISSIONS = [
     title: "Manage performance",
     description: "See and change everyone's performance agreements and improvement plans, reopen reviews, see the summary, and keep the rating scale, deadlines and company values",
   },
+  {
+    key: "pay.manage",
+    area: "Pay and benefits",
+    title: "Manage pay and benefits",
+    description: "See and record everyone's pay, keep the extra pay fields and the benefits catalogue, and enrol people in benefits",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);
