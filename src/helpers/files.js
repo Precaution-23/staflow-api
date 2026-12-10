@@ -134,6 +134,16 @@ const UPLOAD_RULES = {
     types: ["application/pdf"],
     maxMb: 10,
   },
+  // Hiring: candidates' CVs and cover letters, and offer letters. They come
+  // through the API as base64 (applicants aren't signed in): storeDocument().
+  // Who can open them follows the application (helpers/hiring/access.js).
+  hiring: {
+    bucket: "private",
+    owner: "company",
+    who: "hiring",
+    types: DOCUMENTS,
+    maxMb: 3,
+  },
   // A time off request's supporting document (a sick note). Who can open
   // it follows the request (helpers/timeOff.js), not this rule.
   time_off: {
@@ -164,6 +174,7 @@ function allowed(ctx, rule, ownerId) {
   if (rule.who === "self_or_documents") return ctx.can("documents.people") || Number(ownerId) === Number(ctx.user.id);
   if (rule.who === "documents") return ctx.can("documents.manage");
   if (rule.who === "signing") return ctx.can("signing.send");
+  if (rule.who === "hiring") return ctx.can("hiring.manage");
   return false;
 }
 
@@ -283,6 +294,55 @@ async function storeImage(ctx, area, input, ownerId = null) {
 }
 
 /**
+ * Saves a document sent as base64, for uploads that can't go straight to
+ * storage (a candidate applying isn't signed in). `input`: { file_name,
+ * file_type, data }. `field` names the input in errors (e.g. "cv" gives
+ * cv_data). Runs as the company; uploadedBy may be null.
+ */
+async function storeDocument(area, input, { field = "file", label = "The file", uploadedBy = null } = {}) {
+  const rule = ruleFor(area);
+  const type = `${input.file_type ?? ""}`.toLowerCase();
+  const buffer = decodeBase64(input.data);
+  const at = `${field}_data`;
+  const errors = [];
+  if (!rule.types.includes(type)) errors.push({ field: at, message: `${label} must be a ${describe(rule.types)} file` });
+  else if (!buffer || !buffer.length) errors.push({ field: at, message: `${label} is empty or unreadable` });
+  else if (buffer.length > rule.maxMb * 1024 * 1024) errors.push({ field: at, message: `${label} must be ${rule.maxMb} MB or smaller` });
+  else if (!TYPES[type].is(buffer)) errors.push({ field: at, message: `${label} doesn't look like a real ${TYPES[type].label} file` });
+  if (errors.length) throw new RequestError(errors);
+
+  const tenancy = require("../utils/tenancy");
+  const filePath = objectPath(tenancy.companyId(), area, null, TYPES[type].ext);
+  await storage.put(rule.bucket, filePath, buffer, type);
+  return File.create({
+    bucket: rule.bucket,
+    path: filePath,
+    area,
+    owner_type: rule.owner,
+    owner_id: null,
+    original_name: cleanName(input.file_name, `${field}.${TYPES[type].ext}`),
+    content_type: type,
+    size: buffer.length,
+    status: "ready",
+    uploaded_by: uploadedBy,
+  });
+}
+
+// Checks a base64 document without saving it, for checking every field
+// before anything is stored. Returns errors ([] when fine).
+function checkDocument(area, input, { field = "file", label = "The file" } = {}) {
+  const rule = ruleFor(area);
+  const type = `${input.file_type ?? ""}`.toLowerCase();
+  const buffer = decodeBase64(input.data);
+  const at = `${field}_data`;
+  if (!rule.types.includes(type)) return [{ field: at, message: `${label} must be a ${describe(rule.types)} file` }];
+  if (!buffer || !buffer.length) return [{ field: at, message: `${label} is empty or unreadable` }];
+  if (buffer.length > rule.maxMb * 1024 * 1024) return [{ field: at, message: `${label} must be ${rule.maxMb} MB or smaller` }];
+  if (!TYPES[type].is(buffer)) return [{ field: at, message: `${label} doesn't look like a real ${TYPES[type].label} file` }];
+  return [];
+}
+
+/**
  * Step 1 of a direct upload: checks what's coming, records it as pending
  * and returns a short-lived link the browser sends the file to.
  * `input`: { area, file_name, file_type, size, owner_id }
@@ -397,6 +457,8 @@ async function cleanupPendingUploads(hours = 24) {
 }
 
 module.exports = {
+  storeDocument,
+  checkDocument,
   objectPath,
   TYPES,
   OFFICE,

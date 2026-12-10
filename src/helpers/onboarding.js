@@ -194,6 +194,17 @@ async function startOnboarding(ctx, input) {
     throw fail("user_id", "Choose who you're onboarding");
   }
 
+  // From Hiring: a hired candidate, onboarded once
+  let application = null;
+  if (!blank(input.job_application_id)) {
+    application = await models.JobApplication.findByPk(input.job_application_id);
+    if (!application) throw fail("job_application_id", "Candidate not found");
+    if (application.stage !== "hired") throw fail("job_application_id", "Only hired candidates can be onboarded");
+    if (await Onboarding.findOne({ where: { job_application_id: application.id } })) {
+      throw fail("job_application_id", `${application.first_name} ${application.last_name} has already been onboarded`);
+    }
+  }
+
   const template = blank(input.template_id) ? null : await OnboardingTemplate.findByPk(input.template_id);
   if (!blank(input.template_id) && !template) throw fail("template_id", "Choose a checklist from the list");
   const templateTasks = template
@@ -235,6 +246,7 @@ async function startOnboarding(ctx, input) {
         start_date: startDate,
         manager_id: managerId,
         started_by: ctx.user.id,
+        job_application_id: application?.id ?? null,
       },
       { transaction },
     );

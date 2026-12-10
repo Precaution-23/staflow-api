@@ -61,6 +61,13 @@ const PERMISSIONS = [
     description: "Send PDFs to people to fill in and sign, keep templates, and follow, remind, reassign and cancel every one sent",
   },
   {
+    key: "hiring.manage",
+    area: "Hiring",
+    title: "Manage hiring",
+    description:
+      "Job openings, the careers page, candidates, interviews, evaluation forms and offers. Interview panel members see their jobs' candidates without this",
+  },
+  {
     key: "onboarding.manage",
     area: "Onboarding",
     title: "Manage onboarding",

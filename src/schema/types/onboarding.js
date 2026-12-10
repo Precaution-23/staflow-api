@@ -214,6 +214,7 @@ const StartOnboardingInput = new GraphQLInputObjectType({
     start_date: { type: nn(GraphQLString), description: "YYYY-MM-DD" },
     template_id: { type: GraphQLID, description: "The checklist to start from; empty for none" },
     manager_id: { type: GraphQLID, description: "Empty: their department's lead" },
+    job_application_id: { type: GraphQLID, description: "The hired candidate this onboarding is for, from Hiring" },
   },
 });
 

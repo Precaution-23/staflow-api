@@ -64,7 +64,8 @@ const button = (company, label, url) =>
 
 /**
  * Sends one email. Runs as the company (its logo is one of its files).
- * vars: the template's variables; `button: { label, url }` adds the button.
+ * vars: the template's variables; `button: { label, url }` adds the button;
+ * `attachments: [{ filename, content, contentType }]` attaches files.
  */
 async function sendEmail(company, to, key, vars = {}) {
   const t = loadTemplates();
@@ -97,6 +98,7 @@ async function sendEmail(company, to, key, vars = {}) {
     replyTo: company.reply_to_email || undefined,
     subject,
     html,
+    ...(vars.attachments?.length ? { attachments: vars.attachments } : {}),
   };
 
   if (process.env.NODE_ENV === "test") {

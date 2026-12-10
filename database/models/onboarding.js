@@ -15,6 +15,7 @@ module.exports = (sequelize, DataTypes) => {
       company_id: { type: DataTypes.INTEGER, allowNull: false },
       user_id: { type: DataTypes.INTEGER, allowNull: false },
       template_id: DataTypes.INTEGER,
+      job_application_id: DataTypes.INTEGER,
       template_name: DataTypes.STRING(150),
       start_date: { type: DataTypes.DATEONLY, allowNull: false },
       manager_id: DataTypes.INTEGER,

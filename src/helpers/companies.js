@@ -18,6 +18,7 @@ const RESERVED_SLUGS = new Set([
   "login", "signup", "sign-up", "signin", "sign-in", "invite", "verify-email", "forgot-password",
   "reset-password", "api", "admin", "app", "www", "help", "support", "settings", "people",
   "departments", "dashboard", "profile", "staflow", "files", "graphql", "setup", "billing", "finish-signup",
+  "careers", "hiring", "interview-panels",
 ]);
 
 // Used by a company now, or once used by another one (old links keep
@@ -64,6 +65,7 @@ async function createCompany(companyValues, ownerValues) {
     await assignEmployeeNumber(owner, transaction);
     await require("./roles").createHrAdminRole(id, transaction);
     await require("./timeOffDefaults").seedTimeOff(id, company.country, transaction);
+    await require("./evaluation").createDefaultForm(id, transaction);
     return { company, owner };
   });
 }

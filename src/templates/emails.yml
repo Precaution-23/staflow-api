@@ -351,3 +351,93 @@ signingCancelled:
     <p>Hi {{first_name}},</p>
     <p><strong>{{title}}</strong> has been cancelled, so there's nothing more for you to do with it.</p>
     {{reason_html}}
+
+jobApplicationReceived:
+  subject: "We received your application: {{job_title}}"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>Thank you for applying for the <strong>{{job_title}}</strong> role at {{company_name}}. We have received your application.</p>
+    <p>Our team will review it, and we will contact you by email if you are selected for the next stage.</p>
+    <p style="margin: 0">Kind regards,<br />{{company_name}} HR</p>
+
+jobApplicationAlert:
+  subject: "New application: {{applicant}} for {{job_title}}"
+  body: |
+    <p>Dear {{recipient}},</p>
+    <p><strong>{{applicant}}</strong> has applied for the <strong>{{job_title}}</strong> vacancy.</p>
+    <p>You can review the application, CV and cover letter in StaFlow.</p>
+    {{button_html}}
+
+jobApplicationShortlisted:
+  subject: "Your application for {{job_title}} has been shortlisted"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>Thank you for your interest in the <strong>{{job_title}}</strong> role. We are pleased to let you know that your application has been shortlisted.</p>
+    <p>We will be in touch soon with details of the next steps.</p>
+    <p style="margin: 0">Kind regards,<br />{{company_name}} HR</p>
+
+jobApplicationInterview:
+  subject: "Interview invitation: {{job_title}}"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>We would like to invite you to interview for the <strong>{{job_title}}</strong> role.</p>
+    <p>A member of our team will contact you shortly to arrange a convenient date and time.</p>
+    <p style="margin: 0">Kind regards,<br />{{company_name}} HR</p>
+
+jobApplicationRejected:
+  subject: "Your application for {{job_title}}"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>Thank you for your interest in the <strong>{{job_title}}</strong> role and for the time you put into your application.</p>
+    <p>After careful consideration, we have decided not to move forward with your application at this time. We encourage you to apply for future roles that match your experience.</p>
+    <p style="margin: 0">Kind regards,<br />{{company_name}} HR</p>
+
+jobApplicationInterviewScheduled:
+  subject: "Your interview for {{job_title}}"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>We would like to invite you to interview for the <strong>{{job_title}}</strong> role. Here are the details:</p>
+    {{details_html}}
+    {{instructions_html}}
+    <p>If this time doesn't work for you, please reply to this email as soon as you can and we will find another.</p>
+    <p style="margin: 0">Kind regards,<br />{{company_name}} HR</p>
+
+jobApplicationInterviewUpdated:
+  subject: "New details for your {{job_title}} interview"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>The details of your interview for the <strong>{{job_title}}</strong> role have changed. Please use these new details:</p>
+    {{details_html}}
+    {{instructions_html}}
+    <p>If this doesn't work for you, please reply to this email as soon as you can.</p>
+    <p style="margin: 0">Kind regards,<br />{{company_name}} HR</p>
+
+jobApplicationInterviewCancelled:
+  subject: "Your {{job_title}} interview has been cancelled"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>We are sorry to let you know that your interview for the <strong>{{job_title}}</strong> role, scheduled for the time below, has been cancelled.</p>
+    {{details_html}}
+    <p>We will be in touch if we arrange another time.</p>
+    <p style="margin: 0">Kind regards,<br />{{company_name}} HR</p>
+
+jobApplicationOffer:
+  subject: "Job offer: {{job_title}} at {{company_name}}"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>Following your interviews, we are delighted to offer you the <strong>{{job_title}}</strong> role at {{company_name}}. Here are the key terms:</p>
+    {{details_html}}
+    {{message_html}}
+    <p>Your formal offer letter is attached. Please read it and reply to this email to let us know whether you accept.</p>
+    <p style="margin: 0">Kind regards,<br />{{company_name}} HR</p>
+
+jobPanelInvite:
+  subject: "Interview panel: {{job_title}} on {{day}}"
+  body: |
+    <p>Dear {{first_name}},</p>
+    <p>You are on the interview panel for the <strong>{{job_title}}</strong> role. Here are the details of the interview session:</p>
+    {{details_html}}
+    {{note_html}}
+    {{candidates_html}}
+    <p>You can read each candidate's application and CV, and add your notes, in StaFlow.</p>
+    {{button_html}}
