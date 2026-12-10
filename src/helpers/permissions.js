@@ -91,6 +91,18 @@ const PERMISSIONS = [
     title: "Manage pay and benefits",
     description: "See and record everyone's pay, keep the extra pay fields and the benefits catalogue, and enrol people in benefits",
   },
+  {
+    key: "announcements.manage",
+    area: "Announcements",
+    title: "Post announcements",
+    description: "Write, publish, pin and delete announcements, and see who has read them",
+  },
+  {
+    key: "reports.view",
+    area: "Reports",
+    title: "See reports",
+    description: "See and download company reports: people, headcount, joiners and leavers, and time off. The pay and performance reports also need those permissions",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);

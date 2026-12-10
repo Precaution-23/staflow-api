@@ -550,3 +550,12 @@ improvementPlanReview:
     <p>Hi {{first_name}},</p>
     <p>{{sender}} has added the {{stage}} review to your performance improvement plan.</p>
     {{button_html}}
+
+announcementPublished:
+  subject: "{{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{author}} posted an announcement:</p>
+    <h2 style="margin: 16px 0 8px; font-size: 18px;">{{title}}</h2>
+    <p>{{body_html}}</p>
+    {{button_html}}
