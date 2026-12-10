@@ -479,3 +479,74 @@ jobPanelInvite:
     {{candidates_html}}
     <p>You can read each candidate's application and CV, and add your notes, in StaFlow.</p>
     {{button_html}}
+
+performanceAgreementSent:
+  subject: "Your {{year}} performance agreement"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} has written your performance agreement for {{year}}, with {{count}}. Please read it, then agree to it or ask for changes.</p>
+    {{button_html}}
+
+performanceAgreementAgreed:
+  subject: "{{person}} agreed to their {{year}} performance agreement"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p><strong>{{person}}</strong> has agreed to their performance agreement for {{year}}. You can both update progress on the objectives from now on.</p>
+    {{button_html}}
+
+performanceAgreementChanges:
+  subject: "{{person}} asked for changes to their {{year}} agreement"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p><strong>{{person}}</strong> sent their performance agreement for {{year}} back, asking for changes:</p>
+    <blockquote style="margin:0 0 16px;padding:8px 16px;border-left:3px solid #ddd;color:#555">{{comments}}</blockquote>
+    {{button_html}}
+
+performanceReviewSubmitted:
+  subject: "{{person}} submitted their {{stage}} review"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p><strong>{{person}}</strong> has submitted their {{stage}} review for {{year}}.{{waiting}}</p>
+    {{button_html}}
+
+performanceAgreementCompleted:
+  subject: "{{person}}'s {{year}} review is complete"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Both year-end reviews are in, so <strong>{{person}}</strong>'s performance agreement for {{year}} is complete. Overall rating: <strong>{{band}}</strong>.</p>
+    {{button_html}}
+
+performanceReviewReopened:
+  subject: "Your {{stage}} review was reopened"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} has reopened your {{stage}} review for {{year}}, so you can change it. Submit it again when you're done.</p>
+    {{button_html}}
+
+performanceReminder:
+  subject: "Reminder: due {{due}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>A reminder about {{what}}, due {{due}}.</p>
+    {{button_html}}
+
+improvementPlanSent:
+  subject: "Your performance improvement plan"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} has shared a performance improvement plan with you, running from {{start}} to {{end}}. Please read it and accept it; you can add your comments.</p>
+    {{button_html}}
+
+improvementPlanAccepted:
+  subject: "{{person}} accepted their improvement plan"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p><strong>{{person}}</strong> has accepted their performance improvement plan, so it has started.</p>
+    {{button_html}}
+
+improvementPlanReview:
+  subject: "Your improvement plan: {{stage}} review"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} has added the {{stage}} review to your performance improvement plan.</p>
+    {{button_html}}

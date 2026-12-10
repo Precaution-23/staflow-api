@@ -3,6 +3,7 @@ const timeOff = require("./timeOff");
 const documents = require("./documents");
 const signing = require("./signing");
 const onboarding = require("./onboarding");
+const performance = require("./performance");
 
 // Each company's daily emails, at 8am its time. Called hourly: runs every
 // company where it has just turned 8am, for its local date.
@@ -12,6 +13,7 @@ const FEATURES = [
   ["Documents", documents.runDaily],
   ["Signing", signing.runDaily],
   ["Onboarding", onboarding.runDaily],
+  ["Performance", performance.runDaily],
 ];
 
 async function dailyRun(now = new Date()) {

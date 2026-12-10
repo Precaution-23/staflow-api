@@ -79,6 +79,12 @@ const PERMISSIONS = [
     title: "Manage offboarding",
     description: "Start offboarding for people leaving, follow their checklists, turn off their accounts after their last day, and keep the offboarding checklists",
   },
+  {
+    key: "performance.manage",
+    area: "Performance",
+    title: "Manage performance",
+    description: "See and change everyone's performance agreements and improvement plans, reopen reviews, see the summary, and keep the rating scale, deadlines and company values",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);
