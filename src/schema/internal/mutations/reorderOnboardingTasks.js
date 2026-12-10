@@ -9,7 +9,6 @@ module.exports = {
   args: { onboarding_id: { type: new g.GraphQLNonNull(g.GraphQLID) }, ids: { type: new g.GraphQLNonNull(new g.GraphQLList(new g.GraphQLNonNull(g.GraphQLID))) } },
   async resolve(_, { onboarding_id, ids }, context) {
     const ctx = await context();
-    ctx.need("onboarding.manage", "change checklists");
-    return o.reorderTasks(await o.openFor(ctx, onboarding_id), ids);
+    return o.reorderTasks(await o.needFor(ctx, await o.openFor(ctx, onboarding_id)), ids);
   },
 };

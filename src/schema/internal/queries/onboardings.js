@@ -8,8 +8,9 @@ const STATUSES = ["active", "completed", "cancelled"];
 
 module.exports = {
   type: new g.GraphQLNonNull(T.OnboardingsType),
-  description: "Everyone being onboarded, soonest start first. Needs onboarding.manage.",
+  description: "Everyone being onboarded (or offboarded: kind offboarding), soonest date first. Needs onboarding.manage or offboarding.manage.",
   args: {
+    kind: { type: g.GraphQLString, description: "onboarding (default) or offboarding" },
     status: { type: g.GraphQLString, description: STATUSES.join(" | ") + "; all when empty" },
     search: { type: g.GraphQLString, description: "The new hire's name or email" },
     user_id: { type: g.GraphQLID },
@@ -17,8 +18,9 @@ module.exports = {
     limit: { type: g.GraphQLInt },
   },
   async resolve(_, args, context) {
-    (await context()).need("onboarding.manage", "see onboarding");
-    const where = {};
+    const kind = o.checkKind(args.kind);
+    o.needManage(await context(), kind, `see ${kind}`);
+    const where = { kind };
     if (args.status) {
       if (!STATUSES.includes(args.status)) throw new Error("Unknown status");
       where.status = args.status;

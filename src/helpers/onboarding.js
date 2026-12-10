@@ -26,6 +26,21 @@ const { OnboardingTemplate, OnboardingTemplateTask, Onboarding, OnboardingTask, 
 //
 // Who sees what: HR everything; the hire and their manager the whole
 // checklist; anyone else only the tasks given to them.
+//
+// Offboarding (kind "offboarding") is the same thing for someone leaving:
+// HR (offboarding.manage) starts it for someone in StaFlow, with their last
+// day as the date tasks count from, and "hire" meaning the person leaving.
+// With disable_account, the daily run turns their account off after their
+// last day.
+
+const KINDS = ["onboarding", "offboarding"];
+const LEAVE_REASONS = ["resignation", "termination", "retirement", "contract_end", "other"];
+const permissionOf = (kind) => (kind === "offboarding" ? "offboarding.manage" : "onboarding.manage");
+const checkKind = (kind) => {
+  const k = kind ?? "onboarding";
+  if (!KINDS.includes(k)) throw new Error(`kind must be ${KINDS.join(" or ")}`);
+  return k;
+};
 
 const ASSIGNEES = ["hire", "manager", "hr", "person"];
 const MAX_TASKS = 100;
@@ -38,7 +53,8 @@ const text = (v, max) => (blank(v) ? null : `${v}`.trim().substring(0, max));
 const todayIn = (company) => new Intl.DateTimeFormat("en-CA", { timeZone: company.timezone || "Africa/Accra" }).format(new Date());
 const dayText = (d) => moment(d, "YYYY-MM-DD").format("ddd D MMM YYYY");
 const addDays = (date, days) => moment(date, "YYYY-MM-DD").add(days, "days").format("YYYY-MM-DD");
-const onboardingUrl = (id) => webUrl(`/onboarding/${id}`);
+const onboardingUrl = (id, kind = "onboarding") => webUrl(`/${kind}/${id}`);
+const isOff = (o) => o?.kind === "offboarding";
 
 // ---------------------------------------------------------------------------
 // Templates
@@ -89,11 +105,16 @@ async function checkTask(input, i, { dueField = "due_days" } = {}) {
  * Creates or replaces a template: { name, description, tasks } (tasks in
  * order; the whole list is saved each time).
  */
-async function saveTemplate(template, input) {
+async function saveTemplate(template, input, kind = "onboarding") {
   const name = text(input.name, 150);
   if (!name) throw fail("name", "Give the checklist a name");
+  const theKind = template?.kind ?? checkKind(kind);
   const clash = await OnboardingTemplate.findOne({
-    where: { [Op.and]: [sequelize.where(sequelize.fn("lower", sequelize.col("name")), name.toLowerCase())], ...(template ? { id: { [Op.ne]: template.id } } : {}) },
+    where: {
+      kind: theKind,
+      [Op.and]: [sequelize.where(sequelize.fn("lower", sequelize.col("name")), name.toLowerCase())],
+      ...(template ? { id: { [Op.ne]: template.id } } : {}),
+    },
   });
   if (clash) throw fail("name", "There's already a checklist with this name");
   const tasks = input.tasks ?? [];
@@ -104,7 +125,7 @@ async function saveTemplate(template, input) {
   return sequelize.transaction(async (transaction) => {
     const row = template
       ? await template.update({ name, description: text(input.description, 1000) }, { transaction })
-      : await OnboardingTemplate.create({ name, description: text(input.description, 1000) }, { transaction });
+      : await OnboardingTemplate.create({ name, description: text(input.description, 1000), kind: theKind }, { transaction });
     await OnboardingTemplateTask.destroy({ where: { template_id: row.id }, transaction });
     await OnboardingTemplateTask.bulkCreate(
       checked.map((t, position) => ({ ...t, position, template_id: row.id, company_id: tenancy.companyId() })),
@@ -118,11 +139,21 @@ async function saveTemplate(template, input) {
 // Who can see and do what
 // ---------------------------------------------------------------------------
 
-const manages = (ctx) => ctx.can("onboarding.manage");
+// HR for this kind: onboarding.manage or offboarding.manage
+const manages = (ctx, kind = "onboarding") => ctx.can(permissionOf(kind));
+const needManage = (ctx, kind, doing) => ctx.need(permissionOf(kind), doing);
+
+// Checks HR may change this onboarding's (or task's) checklist; returns it
+async function needFor(ctx, onboardingOrId, doing = "change checklists") {
+  const onboarding = typeof onboardingOrId === "object" ? onboardingOrId : await Onboarding.findByPk(onboardingOrId);
+  if (!onboarding) throw new Error("Not found");
+  needManage(ctx, onboarding.kind, doing);
+  return onboarding;
+}
 
 // The hire, their manager for it, and HR see the whole checklist
 const seesAll = (ctx, onboarding) =>
-  manages(ctx) || Number(onboarding.user_id) === Number(ctx.user.id) || Number(onboarding.manager_id) === Number(ctx.user.id);
+  manages(ctx, onboarding.kind) || Number(onboarding.user_id) === Number(ctx.user.id) || Number(onboarding.manager_id) === Number(ctx.user.id);
 
 async function openFor(ctx, id) {
   const onboarding = blank(id) ? null : await Onboarding.findByPk(id);
@@ -141,7 +172,7 @@ async function tasksFor(ctx, onboarding) {
 }
 
 const mustBeActive = (onboarding) => {
-  if (onboarding.status !== "active") throw new Error(`This onboarding is ${onboarding.status}, so its tasks can't be changed`);
+  if (onboarding.status !== "active") throw new Error(`This ${onboarding.kind ?? "onboarding"} is ${onboarding.status}, so its tasks can't be changed`);
 };
 
 // ---------------------------------------------------------------------------
@@ -369,8 +400,8 @@ async function setTaskDone(ctx, task, done) {
   const onboarding = await Onboarding.findByPk(task.onboarding_id);
   mustBeActive(onboarding);
   const mine = Number(task.assignee_user_id) === Number(ctx.user.id);
-  if (!mine && !manages(ctx)) throw new Error("This task isn't yours");
-  if (task.signing_template_id && !manages(ctx)) throw new Error("This task ticks itself once its document is signed");
+  if (!mine && !manages(ctx, onboarding.kind)) throw new Error("This task isn't yours");
+  if (task.signing_template_id && !manages(ctx, onboarding.kind)) throw new Error("This task ticks itself once its document is signed");
   await task.update(done ? { done_at: task.done_at ?? new Date(), done_by: task.done_at ? task.done_by : ctx.user.id } : { done_at: null, done_by: null });
   if (done) await finishIfDone(ctx.company, onboarding);
   return task;
@@ -388,10 +419,10 @@ async function finishIfDone(company, onboarding) {
     User.findByPk(onboarding.user_id),
   ]);
   if (starter?.status === "active") {
-    sendQuietly(company, starter.email, "onboardingComplete", {
+    sendQuietly(company, starter.email, isOff(onboarding) ? "offboardingComplete" : "onboardingComplete", {
       first_name: starter.first_name,
       hire: hire.fullName(),
-      button: { label: "See it", url: onboardingUrl(onboarding.id) },
+      button: { label: "See it", url: onboardingUrl(onboarding.id, onboarding.kind) },
     });
   }
   return onboarding;
@@ -475,13 +506,13 @@ async function remindTask(ctx, task) {
   }
   const [user, hire] = await Promise.all([User.findByPk(task.assignee_user_id), User.findByPk(onboarding.user_id)]);
   if (!user || user.status !== "active") throw new Error(`${user ? user.fullName() : "They"} can't sign in yet, so can't be reminded`);
-  sendQuietly(ctx.company, user.email, "onboardingTaskReminder", {
+  sendQuietly(ctx.company, user.email, isOff(onboarding) ? "offboardingTaskReminder" : "onboardingTaskReminder", {
     first_name: user.first_name,
     sender: ctx.user.fullName(),
     hire: hire.fullName(),
     task: task.title,
     due_text: task.due_date ? `, due ${dayText(task.due_date)}` : "",
-    button: { label: "Open it", url: user.id === hire.id ? webUrl("/onboarding/mine") : onboardingUrl(onboarding.id) },
+    button: { label: "Open it", url: user.id === hire.id ? webUrl(`/${onboarding.kind}/mine`) : onboardingUrl(onboarding.id, onboarding.kind) },
   });
   return 1;
 }
@@ -503,7 +534,7 @@ async function cancelOnboarding(ctx, onboarding, { reason, cancelInvite = false 
     if (request?.status === "sent") await signing.cancelRequest(ctx, request, "The onboarding was cancelled");
   }
   await onboarding.update({ status: "cancelled", cancelled_at: new Date(), cancel_reason: text(reason, 2000) });
-  if (cancelInvite) {
+  if (cancelInvite && !isOff(onboarding)) {
     const hire = await User.findByPk(onboarding.user_id);
     if (hire?.status === "invited") {
       if (!ctx.can("people.invite")) throw new Error("You don't have permission to cancel invitations");
@@ -521,6 +552,108 @@ async function completeOnboarding(ctx, onboarding) {
 }
 
 // ---------------------------------------------------------------------------
+// Offboarding
+// ---------------------------------------------------------------------------
+
+/**
+ * Starts offboarding for someone in StaFlow. input: { user_id, last_day,
+ * template_id (optional), manager_id (optional: their department's lead),
+ * leave_reason, disable_account }. Tasks are due counting from their last
+ * day. Returns the offboarding.
+ */
+async function startOffboarding(ctx, input) {
+  if (!moment(`${input.last_day ?? ""}`, "YYYY-MM-DD", true).isValid()) throw fail("last_day", "Choose their last day");
+  const lastDay = input.last_day;
+  const leaver = blank(input.user_id) ? null : await User.findByPk(input.user_id);
+  if (!leaver) throw fail("user_id", "Choose who's leaving");
+  if (leaver.id === ctx.user.id) throw fail("user_id", "You can't offboard yourself");
+  if (leaver.status === "disabled") throw fail("user_id", `${leaver.fullName()}'s account is already turned off`);
+  if (leaver.status === "invited") throw fail("user_id", `${leaver.fullName()} hasn't joined yet: cancel their invitation instead`);
+  if (await Onboarding.findOne({ where: { user_id: leaver.id, kind: "offboarding", status: "active" } })) {
+    throw fail("user_id", `${leaver.fullName()} is already being offboarded`);
+  }
+  const disable = input.disable_account !== false;
+  if (disable && leaver.is_owner) throw fail("disable_account", "The owner's account can't be turned off. Transfer ownership first, or keep their account on.");
+  if (disable && !ctx.can("people.status")) throw fail("disable_account", "You don't have permission to turn accounts off");
+  const reason = blank(input.leave_reason) ? null : `${input.leave_reason}`;
+  if (reason && !LEAVE_REASONS.includes(reason)) throw fail("leave_reason", "Choose why they're leaving");
+
+  const template = blank(input.template_id) ? null : await OnboardingTemplate.findOne({ where: { id: input.template_id, kind: "offboarding" } });
+  if (!blank(input.template_id) && !template) throw fail("template_id", "Choose a checklist from the list");
+  const templateTasks = template
+    ? await OnboardingTemplateTask.findAll({ where: { template_id: template.id }, order: [["position", "ASC"], ["id", "ASC"]] })
+    : [];
+
+  let managerId = null;
+  if (!blank(input.manager_id)) {
+    const manager = await User.findByPk(input.manager_id);
+    if (!manager || manager.status !== "active") throw fail("manager_id", "Choose a manager who has joined StaFlow");
+    if (manager.id === leaver.id) throw fail("manager_id", "Someone can't be their own manager");
+    managerId = manager.id;
+  } else {
+    const lead = await managerOf(leaver.id);
+    managerId = lead && Number(lead) !== Number(leaver.id) ? lead : null;
+  }
+
+  const offboarding = await Onboarding.create({
+    kind: "offboarding",
+    user_id: leaver.id,
+    template_id: template?.id ?? null,
+    template_name: template?.name ?? null,
+    start_date: lastDay,
+    manager_id: managerId,
+    started_by: ctx.user.id,
+    leave_reason: reason,
+    disable_account: disable,
+  });
+
+  const companyId = tenancy.companyId();
+  await OnboardingTask.bulkCreate(
+    templateTasks.map((t, position) => ({
+      company_id: companyId,
+      onboarding_id: offboarding.id,
+      position,
+      title: t.title,
+      description: t.description,
+      assignee: t.assignee,
+      assignee_user_id: resolveAssignee(t, offboarding, ctx.user.id),
+      signing_template_id: t.signing_template_id,
+      due_date: addDays(lastDay, t.due_days),
+    })),
+  );
+  const tasks = await OnboardingTask.findAll({ where: { onboarding_id: offboarding.id }, order: [["position", "ASC"], ["id", "ASC"]] });
+  for (const t of tasks.filter((x) => x.signing_template_id)) await sendTaskDocument(ctx, offboarding, t, leaver);
+  await tellAssignees(ctx, offboarding, leaver, tasks);
+  return offboarding;
+}
+
+/**
+ * Turns off the account of someone whose offboarding asked for it: they're
+ * signed out and can't sign in. Whoever started the offboarding hears.
+ * Returns true if it was turned off now.
+ */
+async function closeAccount(company, offboarding) {
+  const user = await User.findByPk(offboarding.user_id);
+  if (!user || user.is_owner) return false;
+  const now = new Date();
+  if (user.status !== "disabled") {
+    await user.update({ status: "disabled" });
+    await auth.retireTokens(user.id, ["refresh", "reset_password"]);
+  }
+  await offboarding.update({ account_disabled_at: now });
+  const starter = offboarding.started_by ? await User.findByPk(offboarding.started_by) : null;
+  if (starter?.status === "active") {
+    sendQuietly(company, starter.email, "offboardingAccountClosed", {
+      first_name: starter.first_name,
+      hire: user.fullName(),
+      last_day: dayText(offboarding.start_date),
+      button: { label: "See their offboarding", url: onboardingUrl(offboarding.id, "offboarding") },
+    });
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // Emails
 // ---------------------------------------------------------------------------
 
@@ -529,26 +662,29 @@ const taskList = (tasks) =>
     .map((t) => `<li><strong>${escapeHtml(t.title)}</strong>${t.due_date ? ` — due ${escapeHtml(dayText(t.due_date))}` : ""}</li>`)
     .join("")}</ul>`;
 
-// Everyone with tasks (not the hire, who gets their invite, nor whoever
-// started it) hears which are theirs
+// Everyone with tasks (not whoever started it, nor a new hire, who gets
+// their invite) hears which are theirs. Someone leaving hears theirs too.
 async function tellAssignees(ctx, onboarding, hire, tasks) {
+  const off = isOff(onboarding);
   const byUser = new Map();
   for (const t of tasks) {
     const id = Number(t.assignee_user_id);
-    if (!id || id === Number(hire.id) || id === Number(ctx.user.id) || t.signing_template_id) continue;
+    if (!id || id === Number(ctx.user.id) || t.signing_template_id) continue;
+    if (id === Number(hire.id) && !off) continue;
     byUser.set(id, [...(byUser.get(id) ?? []), t]);
   }
   for (const [id, list] of byUser) {
     const user = await User.findByPk(id);
     if (user?.status !== "active") continue;
-    sendQuietly(ctx.company, user.email, "onboardingTasks", {
+    const leaver = off && user.id === hire.id;
+    sendQuietly(ctx.company, user.email, leaver ? "offboardingYourTasks" : off ? "offboardingTasks" : "onboardingTasks", {
       first_name: user.first_name,
       starter: ctx.user.fullName(),
       hire: hire.fullName(),
       start: dayText(onboarding.start_date),
       count: list.length === 1 ? "1 task" : `${list.length} tasks`,
       tasks_html: taskList(list),
-      button: { label: "See the checklist", url: onboardingUrl(onboarding.id) },
+      button: { label: "See the checklist", url: leaver ? webUrl("/offboarding/mine") : onboardingUrl(onboarding.id, onboarding.kind) },
     });
   }
 }
@@ -563,7 +699,7 @@ async function runDaily(companyId, today) {
 
     // 👉 First day (sent up to 3 days late, if a run was missed)
     const starting = await Onboarding.findAll({
-      where: { status: "active", first_day_sent_at: null, start_date: { [Op.lte]: today, [Op.gte]: addDays(today, -3) } },
+      where: { kind: "onboarding", status: "active", first_day_sent_at: null, start_date: { [Op.lte]: today, [Op.gte]: addDays(today, -3) } },
     });
     let firstDays = 0;
     for (const o of starting) {
@@ -612,12 +748,35 @@ async function runDaily(companyId, today) {
       for (const t of list) await t.update({ overdue_reminded_at: new Date() });
       reminded += 1;
     }
-    return { firstDays, reminded };
+
+    // 👉 Offboarding: accounts turned off once the last day is over
+    const closing = await Onboarding.findAll({
+      where: {
+        kind: "offboarding",
+        status: { [Op.in]: ["active", "completed"] },
+        disable_account: true,
+        account_disabled_at: null,
+        start_date: { [Op.lt]: today },
+      },
+    });
+    let accountsClosed = 0;
+    for (const o of closing) {
+      if (await closeAccount(company, o)) accountsClosed += 1;
+    }
+    return { firstDays, reminded, accountsClosed };
   });
 }
 
 module.exports = {
   ASSIGNEES,
+  KINDS,
+  LEAVE_REASONS,
+  permissionOf,
+  checkKind,
+  needManage,
+  needFor,
+  startOffboarding,
+  closeAccount,
   todayIn,
   saveTemplate,
   manages,

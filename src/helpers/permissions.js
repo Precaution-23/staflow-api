@@ -73,6 +73,12 @@ const PERMISSIONS = [
     title: "Manage onboarding",
     description: "Start onboarding for new hires, change and follow everyone's checklists, and keep the checklist templates",
   },
+  {
+    key: "offboarding.manage",
+    area: "Offboarding",
+    title: "Manage offboarding",
+    description: "Start offboarding for people leaving, follow their checklists, turn off their accounts after their last day, and keep the offboarding checklists",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);

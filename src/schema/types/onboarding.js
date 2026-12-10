@@ -42,6 +42,7 @@ const OnboardingTemplateType = new GraphQLObjectType({
     id: { type: nn(GraphQLID) },
     name: { type: nn(GraphQLString) },
     description: { type: GraphQLString },
+    kind: { type: nn(GraphQLString), description: "onboarding | offboarding" },
     tasks: {
       type: list(OnboardingTemplateTaskType),
       resolve: (r) => OnboardingTemplateTask.findAll({ where: { template_id: r.id }, order: [["position", "ASC"], ["id", "ASC"]] }),
@@ -143,7 +144,8 @@ const OnboardingTaskType = new GraphQLObjectType({
       description: "Whether the signed-in person can tick or untick it",
       async resolve(r, _, context) {
         const ctx = await context();
-        if (o.manages(ctx)) return true;
+        const onboarding = await Onboarding.findByPk(r.onboarding_id);
+        if (o.manages(ctx, onboarding?.kind)) return true;
         return !r.signing_template_id && Number(r.assignee_user_id) === Number(ctx.user.id);
       },
     },
@@ -159,10 +161,14 @@ const OnboardingType = new GraphQLObjectType({
   name: "Onboarding",
   fields: () => ({
     id: { type: nn(GraphQLID) },
+    kind: { type: nn(GraphQLString), description: "onboarding | offboarding" },
     user_id: { type: nn(GraphQLID) },
     user: { type: nn(UserType), resolve: (r) => User.findByPk(r.user_id) },
     template_name: { type: GraphQLString },
-    start_date: { type: nn(GraphQLString), description: "YYYY-MM-DD" },
+    start_date: { type: nn(GraphQLString), description: "YYYY-MM-DD: the first day (onboarding) or the last day (offboarding)" },
+    leave_reason: { type: GraphQLString, description: `Offboarding: ${o.LEAVE_REASONS.join(" | ")}` },
+    disable_account: { type: nn(GraphQLBoolean), description: "Offboarding: turn their account off after their last day" },
+    account_disabled_at: iso("account_disabled_at"),
     manager: userOf("manager_id"),
     started_by: userOf("started_by"),
     status: { type: nn(GraphQLString), description: "active | completed | cancelled" },
@@ -218,6 +224,18 @@ const StartOnboardingInput = new GraphQLInputObjectType({
   },
 });
 
+const StartOffboardingInput = new GraphQLInputObjectType({
+  name: "StartOffboardingInput",
+  fields: {
+    user_id: { type: nn(GraphQLID), description: "Who's leaving" },
+    last_day: { type: nn(GraphQLString), description: "Their last working day, YYYY-MM-DD. Tasks are due counting from it" },
+    template_id: { type: GraphQLID, description: "The offboarding checklist to start from; empty for none" },
+    manager_id: { type: GraphQLID, description: "Empty: their department's lead" },
+    leave_reason: { type: GraphQLString, description: o.LEAVE_REASONS.join(" | ") },
+    disable_account: { type: GraphQLBoolean, description: "Turn their account off after their last day. Default true; needs people.status" },
+  },
+});
+
 const OnboardingTaskInput = new GraphQLInputObjectType({
   name: "OnboardingTaskInput",
   fields: {
@@ -237,5 +255,6 @@ module.exports = {
   OnboardingsType,
   OnboardingTaskType,
   StartOnboardingInput,
+  StartOffboardingInput,
   OnboardingTaskInput,
 };

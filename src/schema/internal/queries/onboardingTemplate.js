@@ -8,9 +8,10 @@ module.exports = {
   description: "One checklist template. Needs onboarding.manage.",
   args: { id: { type: new g.GraphQLNonNull(g.GraphQLID) } },
   async resolve(_, { id }, context) {
-    (await context()).need("onboarding.manage", "see checklist templates");
+    const ctx = await context();
     const template = await models.OnboardingTemplate.findByPk(id);
     if (!template) throw new Error("Checklist not found");
+    o.needManage(ctx, template.kind, "see checklist templates");
     return template;
   },
 };

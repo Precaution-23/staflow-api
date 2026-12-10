@@ -9,8 +9,8 @@ module.exports = {
   async resolve(_, __, context) {
     const ctx = await context();
     return (
-      (await models.Onboarding.findOne({ where: { user_id: ctx.user.id, status: "active" } })) ??
-      (await models.Onboarding.findOne({ where: { user_id: ctx.user.id, status: "completed" }, order: [["completed_at", "DESC"]] }))
+      (await models.Onboarding.findOne({ where: { kind: "onboarding", user_id: ctx.user.id, status: "active" } })) ??
+      (await models.Onboarding.findOne({ where: { kind: "onboarding", user_id: ctx.user.id, status: "completed" }, order: [["completed_at", "DESC"]] }))
     );
   },
 };

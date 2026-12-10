@@ -9,7 +9,6 @@ module.exports = {
   args: { onboarding_id: { type: new g.GraphQLNonNull(g.GraphQLID) }, input: { type: new g.GraphQLNonNull(T.OnboardingTaskInput) } },
   async resolve(_, { onboarding_id, input }, context) {
     const ctx = await context();
-    ctx.need("onboarding.manage", "change checklists");
-    return o.addTask(ctx, await o.openFor(ctx, onboarding_id), input);
+    return o.addTask(ctx, await o.needFor(ctx, await o.openFor(ctx, onboarding_id)), input);
   },
 };

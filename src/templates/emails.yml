@@ -292,10 +292,10 @@ onboardingTasks:
     {{button_html}}
 
 onboardingOverdue:
-  subject: "Overdue onboarding tasks"
+  subject: "Overdue checklist tasks"
   body: |
     <p>Hi {{first_name}},</p>
-    <p>These onboarding tasks are past their due date:</p>
+    <p>These onboarding or offboarding tasks are past their due date:</p>
     {{tasks_html}}
     {{button_html}}
 
@@ -321,6 +321,44 @@ onboardingComplete:
   body: |
     <p>Hi {{first_name}},</p>
     <p>Every task in <strong>{{hire}}</strong>'s onboarding is done.</p>
+    {{button_html}}
+
+offboardingTasks:
+  subject: "Offboarding {{hire}}: {{count}} for you"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{starter}} has started offboarding for <strong>{{hire}}</strong>, whose last day is {{start}}. These tasks are yours:</p>
+    {{tasks_html}}
+    {{button_html}}
+
+offboardingYourTasks:
+  subject: "Before you leave: {{count}} for you"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{starter}} has started your offboarding. Your last day is {{start}}. Before then, please do these:</p>
+    {{tasks_html}}
+    {{button_html}}
+
+offboardingTaskReminder:
+  subject: "Reminder: {{task}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} has reminded you about an offboarding task for <strong>{{hire}}</strong>:</p>
+    <p><strong>{{task}}</strong>{{due_text}}</p>
+    {{button_html}}
+
+offboardingComplete:
+  subject: "Offboarding finished: {{hire}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Every task in <strong>{{hire}}</strong>'s offboarding is done.</p>
+    {{button_html}}
+
+offboardingAccountClosed:
+  subject: "{{hire}}'s account is now off"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p><strong>{{hire}}</strong>'s last day was {{last_day}}, so their StaFlow account has been turned off as planned. They're signed out and can't sign in. You can turn it back on from their profile if you need to.</p>
     {{button_html}}
 
 signingSenderDone:

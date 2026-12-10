@@ -25,6 +25,10 @@ module.exports = (sequelize, DataTypes) => {
       cancelled_at: DataTypes.DATE,
       cancel_reason: DataTypes.STRING(2000),
       first_day_sent_at: DataTypes.DATE,
+      kind: { type: DataTypes.ENUM("onboarding", "offboarding"), defaultValue: "onboarding" },
+      leave_reason: DataTypes.STRING(30),
+      disable_account: { type: DataTypes.BOOLEAN, defaultValue: false },
+      account_disabled_at: DataTypes.DATE,
     },
     { sequelize, modelName: "Onboarding", tableName: "onboardings" },
   );

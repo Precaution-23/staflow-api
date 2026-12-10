@@ -14,6 +14,7 @@ module.exports = (sequelize, DataTypes) => {
       company_id: { type: DataTypes.INTEGER, allowNull: false },
       name: { type: DataTypes.STRING(150), allowNull: false },
       description: DataTypes.STRING(1000),
+      kind: { type: DataTypes.ENUM("onboarding", "offboarding"), defaultValue: "onboarding" },
     },
     { sequelize, modelName: "OnboardingTemplate", tableName: "onboarding_templates" },
   );

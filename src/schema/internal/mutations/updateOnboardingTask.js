@@ -9,9 +9,9 @@ module.exports = {
   args: { id: { type: new g.GraphQLNonNull(g.GraphQLID) }, input: { type: new g.GraphQLNonNull(T.OnboardingTaskInput) } },
   async resolve(_, args, context) {
     const ctx = await context();
-    ctx.need("onboarding.manage", "change checklists");
     const task = await models.OnboardingTask.findByPk(args.id);
     if (!task) throw new Error("Task not found");
+    await o.needFor(ctx, task.onboarding_id);
     return o.updateTask(ctx, task, args.input);
   },
 };

@@ -6,8 +6,10 @@ const { models } = require("../../../../database/models");
 module.exports = {
   type: new g.GraphQLNonNull(new g.GraphQLList(new g.GraphQLNonNull(T.OnboardingTemplateType))),
   description: "Checklist templates, by name. Needs onboarding.manage.",
-  async resolve(_, __, context) {
-    (await context()).need("onboarding.manage", "see checklist templates");
-    return models.OnboardingTemplate.findAll({ order: [["name", "ASC"]] });
+  args: { kind: { type: g.GraphQLString, description: "onboarding (default) or offboarding" } },
+  async resolve(_, { kind }, context) {
+    const theKind = o.checkKind(kind);
+    o.needManage(await context(), theKind, "see checklist templates");
+    return models.OnboardingTemplate.findAll({ where: { kind: theKind }, order: [["name", "ASC"]] });
   },
 };
