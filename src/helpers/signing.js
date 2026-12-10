@@ -523,6 +523,69 @@ async function sendRequest(ctx, request, { signers: input, category_id }) {
   return request.reload();
 }
 
+// The parts a template sent automatically (by onboarding) may have: each is
+// filled by someone the caller works out
+const AUTO_KINDS = ["employee", "manager", "hr"];
+
+// Why a template can't be sent automatically, or null
+function autoSendProblem(template) {
+  if (!template || template.status !== "template") return "Choose a signing template";
+  const kinds = template.roles.map((r) => r.kind);
+  const other = template.roles.find((r) => !AUTO_KINDS.includes(r.kind));
+  if (other) return `"${template.title}" has a ${other.label} part, which can only be filled in by someone you choose when sending`;
+  if (new Set(kinds).size !== kinds.length) return `"${template.title}" has two parts of the same kind`;
+  return null;
+}
+
+/**
+ * Sends a copy of a template now, to people worked out by the caller
+ * (onboarding). people: { employee, manager, hr }, each { user, email? }.
+ * Someone who hasn't joined yet (an invited account) signs through a
+ * private link sent to `email` (or their account's), and the signed copy is
+ * still filed in their personal documents. Returns the sent request.
+ */
+async function sendFromTemplate(ctx, template, { title, people, dueDate = null }) {
+  const problem = autoSendProblem(template);
+  if (problem) throw new Error(problem);
+  const fields = await SigningField.findAll({ where: { request_id: template.id } });
+  const problems = readinessProblems(template, fields);
+  if (problems.length) throw new Error(`"${template.title}": ${problems[0]}`);
+
+  const rows = template.roles.map((role, i) => {
+    const p = people[role.kind];
+    if (!p?.user) throw new Error(`Nobody to fill in ${role.label}`);
+    const outside = p.user.status !== "active";
+    if (p.user.status === "disabled") throw new Error(`${p.user.fullName()} can't sign in, so can't fill in ${role.label}`);
+    return {
+      role_key: role.key,
+      role_label: role.label,
+      sign_order: template.signing_order === "in_order" ? i + 1 : 1,
+      status: "waiting",
+      user_id: p.user.id,
+      name: p.user.fullName(),
+      email: (outside && p.email) || p.user.email,
+      outside,
+    };
+  });
+  const ids = rows.map((r) => r.user_id);
+  if (new Set(ids).size !== ids.length) {
+    const twice = rows.find((r, i) => ids.indexOf(r.user_id) !== i);
+    throw new Error(`${twice.name} would fill in two parts of "${template.title}"`);
+  }
+
+  const { copy, opened } = await sequelize.transaction(async (transaction) => {
+    const created = await copySetup(ctx, template, "draft", title.substring(0, 200), transaction);
+    await SigningSigner.bulkCreate(
+      rows.map((r) => ({ ...r, company_id: tenancy.companyId(), request_id: created.id })),
+      { transaction },
+    );
+    await created.update({ status: "sent", sent_at: new Date(), due_date: dueDate }, { transaction });
+    return { copy: created, opened: await openNextTurn(created, transaction) };
+  });
+  await askSigners(ctx.company, copy, opened, { sender: ctx.user.fullName() });
+  return copy;
+}
+
 // ---------------------------------------------------------------------------
 // Opening and filling in
 // ---------------------------------------------------------------------------
@@ -831,6 +894,9 @@ async function finishIfDone(company, requestId) {
   await request.reload();
 
   await fileForEmployees(request, signers, buffer, name);
+  await require("./onboarding")
+    .documentCompleted(company, request)
+    .catch((e) => console.error(`Signing request ${request.id}: onboarding task not ticked`, e));
 
   const downloadUntil = outsideLinks.linkUntil(completedAt);
   for (const s of signers) {
@@ -956,6 +1022,8 @@ module.exports = {
   readinessProblems,
   recipientRole,
   sendRequest,
+  autoSendProblem,
+  sendFromTemplate,
   openFor,
   markViewed,
   submitValues,

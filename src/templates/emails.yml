@@ -78,7 +78,7 @@ invite:
     {{welcome_html}}
     {{button_html}}
     <p>This invitation works for 7 days. If it runs out, ask {{inviter}} to send a new one.</p>
-    <p>After you've joined, sign in any time at <a href="{{signin_url}}" style="color:{{brand_color}};">{{signin_url}}</a>. It's worth bookmarking.</p>
+    <p>After you've joined, sign in with <strong>{{email}}</strong> any time at <a href="{{signin_url}}" style="color:{{brand_color}};">{{signin_url}}</a>. It's worth bookmarking.</p>
 
 welcome:
   subject: "{{company_name}} is ready on StaFlow"
@@ -282,6 +282,46 @@ signingCode:
     <p>Your code to open <strong>{{title}}</strong> is:</p>
     <p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:16px 0;">{{code}}</p>
     <p>It works for 10 minutes. If you didn't ask for it, you can ignore this email.</p>
+
+onboardingTasks:
+  subject: "Onboarding {{hire}}: {{count}} for you"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{starter}} has started onboarding for <strong>{{hire}}</strong>, who starts on {{start}}. These tasks are yours:</p>
+    {{tasks_html}}
+    {{button_html}}
+
+onboardingOverdue:
+  subject: "Overdue onboarding tasks"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>These onboarding tasks are past their due date:</p>
+    {{tasks_html}}
+    {{button_html}}
+
+onboardingTaskReminder:
+  subject: "Reminder: {{task}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{sender}} has reminded you about an onboarding task for <strong>{{hire}}</strong>:</p>
+    <p><strong>{{task}}</strong>{{due_text}}</p>
+    {{button_html}}
+
+onboardingFirstDay:
+  subject: "Welcome to {{company_name}}, {{first_name}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Today's your first day at <strong>{{company_name}}</strong>. Welcome!</p>
+    {{join_html}}
+    {{tasks_html}}
+    {{button_html}}
+
+onboardingComplete:
+  subject: "Onboarding finished: {{hire}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Every task in <strong>{{hire}}</strong>'s onboarding is done.</p>
+    {{button_html}}
 
 signingSenderDone:
   subject: "Signed by everyone: {{title}}"

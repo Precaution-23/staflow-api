@@ -2,6 +2,7 @@ const { sequelize } = require("../../database/models");
 const timeOff = require("./timeOff");
 const documents = require("./documents");
 const signing = require("./signing");
+const onboarding = require("./onboarding");
 
 // Each company's daily emails, at 8am its time. Called hourly: runs every
 // company where it has just turned 8am, for its local date.
@@ -10,6 +11,7 @@ const FEATURES = [
   ["Time off", timeOff.runDaily],
   ["Documents", documents.runDaily],
   ["Signing", signing.runDaily],
+  ["Onboarding", onboarding.runDaily],
 ];
 
 async function dailyRun(now = new Date()) {

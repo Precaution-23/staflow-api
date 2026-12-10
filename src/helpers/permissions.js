@@ -60,6 +60,12 @@ const PERMISSIONS = [
     title: "Send documents for signing",
     description: "Send PDFs to people to fill in and sign, keep templates, and follow, remind, reassign and cancel every one sent",
   },
+  {
+    key: "onboarding.manage",
+    area: "Onboarding",
+    title: "Manage onboarding",
+    description: "Start onboarding for new hires, change and follow everyone's checklists, and keep the checklist templates",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);
