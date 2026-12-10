@@ -103,6 +103,12 @@ const PERMISSIONS = [
     title: "See reports",
     description: "See and download company reports: people, headcount, joiners and leavers, and time off. The pay and performance reports also need those permissions",
   },
+  {
+    key: "surveys.manage",
+    area: "Surveys",
+    title: "Run surveys",
+    description: "Write, open and close surveys, and see their results (never who gave an anonymous answer)",
+  },
 ];
 
 const KEYS = PERMISSIONS.map((p) => p.key);

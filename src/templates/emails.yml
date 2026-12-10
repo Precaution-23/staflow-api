@@ -559,3 +559,18 @@ announcementPublished:
     <h2 style="margin: 16px 0 8px; font-size: 18px;">{{title}}</h2>
     <p>{{body_html}}</p>
     {{button_html}}
+
+surveyOpened:
+  subject: "Have your say: {{title}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>There's a new survey for you: <strong>{{title}}</strong>. It only takes a few minutes.</p>
+    <p>{{anonymous}} {{closes}}</p>
+    {{button_html}}
+
+surveyReminder:
+  subject: "Reminder: {{title}} closes {{closes}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>You haven't answered <strong>{{title}}</strong> yet. It closes {{closes}}.</p>
+    {{button_html}}
