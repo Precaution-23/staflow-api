@@ -20,6 +20,8 @@ module.exports = (sequelize, DataTypes) => {
       password_hash: { type: DataTypes.STRING(100), allowNull: false },
       brand_color: { type: DataTypes.STRING(7), allowNull: false },
       brand_color_dark: { type: DataTypes.STRING(7), allowNull: false },
+      // The plan picked on the pricing page; the company has it after its trial
+      plan: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "starter" },
       expires_at: { type: DataTypes.DATE, allowNull: false },
       used_at: DataTypes.DATE,
     },

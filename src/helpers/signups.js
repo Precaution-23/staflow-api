@@ -46,6 +46,7 @@ function checkSignUp(args) {
   errors.push(...auth.passwordErrors(args.password, { email: args.email, names: [args.first_name, args.last_name, name] }));
   const colors = brandColors(args.brand_color || DEFAULT_COLOR);
   if (!colors) errors.push({ field: "brand_color", message: "Choose a colour" });
+  if (args.plan && !require("./plans").PLAN_KEYS.includes(args.plan)) errors.push({ field: "plan", message: "Choose a plan" });
   if (errors.length) throw new RequestError(errors);
   return colors;
 }
@@ -95,6 +96,7 @@ async function requestSignUp(args, { ip } = {}) {
       password_hash: passwordHash,
       brand_color: colors.color,
       brand_color_dark: colors.dark,
+      plan: args.plan || "starter",
       expires_at: new Date(Date.now() + LINK_HOURS * 3600e3),
     });
     await sendEmail(asStaFlow(colors.color), email, "finishSignUp", {
@@ -125,6 +127,7 @@ async function finishSignUp(token, { userAgent } = {}) {
       name: row.company_name,
       brand_color: row.brand_color,
       brand_color_dark: row.brand_color_dark,
+      plan: row.plan,
       trial_ends_at: new Date(Date.now() + TRIAL_DAYS * 24 * 3600e3),
     },
     {

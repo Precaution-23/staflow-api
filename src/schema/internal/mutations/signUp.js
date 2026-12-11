@@ -12,6 +12,7 @@ module.exports = {
     email: { type: new GraphQLNonNull(GraphQLString) },
     password: { type: new GraphQLNonNull(GraphQLString) },
     brand_color: { type: GraphQLString, description: "#RRGGBB; darkened if white text isn't readable on it" },
+    plan: { type: GraphQLString, description: "starter (the default), growth or complete: the plan after the free trial" },
   },
   resolve: (_, args, context) => requestSignUp(args, { ip: context.ip }),
 };

@@ -2,7 +2,7 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { resetDb, startServer, companyWithStaff, waitForEmail } = require("./helpers");
+const { resetDb, startServer, companyWithStaff, waitForEmail, emailToken, unique } = require("./helpers");
 const { models } = require("../database/models");
 const tenancy = require("../src/utils/tenancy");
 const plans = require("../src/helpers/plans");
@@ -170,4 +170,20 @@ test("every API field belongs to the module its name says", () => {
   // Every module but people has fields, so each can be switched off
   const used = new Set(names.map(plans.moduleOfField));
   assert.deepEqual([...used].sort(), [...plans.MODULE_KEYS].sort());
+});
+
+test("the plan picked on the pricing page comes with the sign-up, for after the trial", async () => {
+  const SIGN_UP = `mutation ($e: String!, $plan: String) {
+    signUp(company_name: "Growthco", first_name: "Yaa", last_name: "Asantewaa", email: $e, password: "Correct-Horse-7", plan: $plan)
+  }`;
+  assert.equal(err(await api.gql(SIGN_UP, { e: `bad-${unique()}@example.com`, plan: "gold" })), "Choose a plan");
+
+  const email = `growth-${unique()}@example.com`;
+  ok(await api.gql(SIGN_UP, { e: email, plan: "growth" }));
+  const token = await emailToken(email, "finishSignUp");
+  const session = ok(await api.gql(`mutation ($t: String!) { finishSignUp(token: $t) { access_token } }`, { t: token })).finishSignUp;
+  const data = ok(await me(session.access_token));
+  assert.equal(data.company.in_trial, true);
+  assert.equal(data.company.plan, "complete", "every module during the trial");
+  assert.equal(data.companyPlan.plan.key, "growth", "then Growth");
 });
