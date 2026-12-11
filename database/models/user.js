@@ -30,12 +30,18 @@ module.exports = (sequelize, DataTypes) => {
       return this.roles;
     }
 
-    // Everything they may do: the owner everything, others what their roles add up to
+    // Everything they may do: the owner everything, others what their roles
+    // add up to; either way only in the modules the company's plan has
     async permissions() {
       const { KEYS } = require("../../src/helpers/permissions");
-      if (this.is_owner) return KEYS;
-      const roles = await this.loadRoles();
-      return [...new Set(roles.flatMap((r) => r.allPermissions()))].sort((a, b) => KEYS.indexOf(a) - KEYS.indexOf(b));
+      const { modulesOf, permissionsIn } = require("../../src/helpers/plans");
+      let keys = KEYS;
+      if (!this.is_owner) {
+        const roles = await this.loadRoles();
+        keys = [...new Set(roles.flatMap((r) => r.allPermissions()))].sort((a, b) => KEYS.indexOf(a) - KEYS.indexOf(b));
+      }
+      const company = await sequelize.models.Company.findByPk(this.company_id);
+      return company ? permissionsIn(keys, modulesOf(company)) : keys;
     }
   }
 

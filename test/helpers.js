@@ -27,7 +27,8 @@ async function makeCompany(name = "Acme") {
   const { createCompany } = require("../src/helpers/companies");
   const u = unique();
   return createCompany(
-    { name: `${name} ${u}` },
+    // Complete, so every module is open (test/plans.test.js tries the others)
+    { name: `${name} ${u}`, plan: "complete" },
     { email: `owner-${u}@example.com`, first_name: "Ama", last_name: name, status: "active" },
   );
 }

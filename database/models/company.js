@@ -19,6 +19,13 @@ module.exports = (sequelize, DataTypes) => {
       slug: { type: DataTypes.STRING(60), allowNull: false },
       status: { type: DataTypes.ENUM("trial", "active", "suspended"), defaultValue: "trial" },
       trial_ends_at: DataTypes.DATE,
+      // helpers/plans.js; during the trial the company has Complete
+      plan: { type: DataTypes.ENUM("starter", "growth", "complete"), allowNull: false, defaultValue: "starter" },
+      // A pilot's free months: nothing to pay until this date
+      free_until: DataTypes.DATEONLY,
+      // An upgrade or change the company asked the StaFlow team for
+      requested_plan: DataTypes.STRING(20),
+      plan_requested_at: DataTypes.DATE,
       setup_completed_at: DataTypes.DATE,
       country: { type: DataTypes.STRING(2), defaultValue: "GH" },
       timezone: { type: DataTypes.STRING(60), defaultValue: "Africa/Accra" },

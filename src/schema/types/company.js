@@ -10,6 +10,7 @@ const {
 const { models } = require("../../../database/models");
 const { FileType } = require("./files");
 const { UserType } = require("./people");
+const { modulesOf, currentPlan, inTrial, MODULE_KEYS } = require("../../helpers/plans");
 
 const file = (field) => ({
   type: FileType,
@@ -50,6 +51,16 @@ const CompanyType = new GraphQLObjectType({
     legal_name: str,
     status: nnStr,
     trial_ends_at: { type: GraphQLString, resolve: (c) => c.trial_ends_at?.toISOString() ?? null },
+    plan: { ...nnStr, description: "What it works on now (Complete during the trial): starter, growth or complete", resolve: (c) => currentPlan(c).key },
+    in_trial: { ...nnBool, resolve: (c) => inTrial(c) },
+    modules: {
+      type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(GraphQLString))),
+      description: "The modules its plan opens (helpers/plans.js), in StaFlow's order",
+      resolve: (c) => {
+        const open = modulesOf(c);
+        return MODULE_KEYS.filter((k) => open.has(k));
+      },
+    },
     setup_completed: { ...nnBool, resolve: (c) => !!c.setup_completed_at },
     country: nnStr,
     timezone: nnStr,

@@ -3,6 +3,7 @@ const { UniqueConstraintError } = require("sequelize");
 const { sequelize, models } = require("../../../../database/models");
 const T = require("../../types/hiring");
 const tenancy = require("../../../utils/tenancy");
+const { companyHas } = require("../../../helpers/plans");
 const RequestError = require("../../../utils/RequestError");
 const a = require("../../../helpers/jobApplication");
 const { activeQuestions, checkAnswers } = require("../../../helpers/jobQuestions");
@@ -42,7 +43,7 @@ module.exports = {
     if (a.isRateLimited(context.ip)) throw new Error("Too many applications from this connection. Please try again later");
 
     const [[row]] = await sequelize.query("SELECT staflow_vacancy_company(:slug) AS id", { replacements: { slug: args.slug } });
-    if (!row?.id) throw new Error(CLOSED);
+    if (!row?.id || !(await companyHas(row.id, "hiring"))) throw new Error(CLOSED);
 
     return tenancy.switchTo({ companyId: row.id }, async () => {
       const vacancy = await JobVacancy.findOne({ where: { ...JobVacancy.openWhere(), slug: args.slug } });

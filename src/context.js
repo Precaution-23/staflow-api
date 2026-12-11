@@ -1,5 +1,6 @@
 const { models } = require("../database/models");
 const tenancy = require("./utils/tenancy");
+const { modulesOf } = require("./helpers/plans");
 
 const { User, Company } = models;
 
@@ -15,10 +16,17 @@ async function signedIn() {
   if (!user || !company || user.status !== "active") throw new Error("Please sign in");
   if (company.status === "suspended") throw new Error("This company's StaFlow account is suspended");
 
+  // The plan's modules, kept for the rest of the request (helpers/plans.js)
+  const modules = modulesOf(company);
+  auth.modules = modules;
+  // Only the plan's modules' permissions
   const permissions = new Set(await user.permissions());
   return {
     user,
     company,
+    modules,
+    // e.g. ctx.hasModule("hiring")
+    hasModule: (key) => key === "people" || modules.has(key),
     isOwner: !!user.is_owner,
     permissions,
     // e.g. ctx.can("people.invite")

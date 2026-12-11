@@ -574,3 +574,14 @@ surveyReminder:
     <p>Hi {{first_name}},</p>
     <p>You haven't answered <strong>{{title}}</strong> yet. It closes {{closes}}.</p>
     {{button_html}}
+
+# To the StaFlow team (STAFLOW_TEAM_EMAIL) when a company asks to change plan
+planRequest:
+  subject: "{{company_name}} asked to move to {{to_plan}}"
+  body: |
+    <p><strong>{{company_name}}</strong> ({{company_slug}}) asked to move to the <strong>{{to_plan}}</strong> plan.</p>
+    <p>Asked by: {{requester}}<br />
+    Pays for now: {{from_plan}} (working on {{now_on}})<br />
+    Active people: {{active_people}}<br />
+    {{to_plan}} would cost: GH₵{{amount}} a month</p>
+    <p>Make the change with: <code>npm run plans -- set {{company_slug}} {{to_plan_key}}</code></p>

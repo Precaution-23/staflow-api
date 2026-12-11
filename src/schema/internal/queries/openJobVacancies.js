@@ -3,6 +3,7 @@ const { Op } = require("sequelize");
 const { sequelize, models } = require("../../../../database/models");
 const { PaginatedPublicJobVacancyType } = require("../../types/hiring");
 const tenancy = require("../../../utils/tenancy");
+const { companyHas } = require("../../../helpers/plans");
 
 const { JobVacancy } = models;
 
@@ -21,7 +22,8 @@ module.exports = {
     const [[row]] = await sequelize.query("SELECT staflow_company_by_slug(:slug) AS id", {
       replacements: { slug: args.company },
     });
-    if (!row?.id) return { total: 0, vacancies: [] };
+    // No careers page when the company's plan has no hiring
+    if (!row?.id || !(await companyHas(row.id, "hiring"))) return { total: 0, vacancies: [] };
     return tenancy.switchTo({ companyId: row.id }, async () => {
       let where = JobVacancy.openWhere();
       if (args.employment_type && args.employment_type !== "all") where = { ...where, employment_type: args.employment_type };

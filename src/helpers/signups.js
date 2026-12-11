@@ -14,7 +14,8 @@ const RequestError = require("../utils/RequestError");
 // Every request takes the same time either way: the password is always
 // hashed, and the lookup and email happen after the answer is sent.
 
-const TRIAL_DAYS = 14;
+// A new company has every module (Complete) for this long, then its plan
+const TRIAL_DAYS = 30;
 const LINK_HOURS = 24;
 const { PendingSignup } = models;
 

@@ -1,4 +1,6 @@
-const { sequelize } = require("../../database/models");
+const { sequelize, models } = require("../../database/models");
+const tenancy = require("../utils/tenancy");
+const { modulesOf } = require("../helpers/plans");
 const timeOff = require("./timeOff");
 const documents = require("./documents");
 const signing = require("./signing");
@@ -9,13 +11,14 @@ const surveys = require("./surveys");
 // Each company's daily emails, at 8am its time. Called hourly: runs every
 // company where it has just turned 8am, for its local date.
 const HOUR = 8;
+// Each runs only for companies whose plan has its module
 const FEATURES = [
-  ["Time off", timeOff.runDaily],
-  ["Documents", documents.runDaily],
-  ["Signing", signing.runDaily],
-  ["Onboarding", onboarding.runDaily],
-  ["Performance", performance.runDaily],
-  ["Surveys", surveys.runDaily],
+  ["Time off", "time_off", timeOff.runDaily],
+  ["Documents", "documents", documents.runDaily],
+  ["Signing", "signing", signing.runDaily],
+  ["Onboarding", "joining", onboarding.runDaily],
+  ["Performance", "performance", performance.runDaily],
+  ["Surveys", "surveys", surveys.runDaily],
 ];
 
 async function dailyRun(now = new Date()) {
@@ -28,7 +31,11 @@ async function dailyRun(now = new Date()) {
     );
     if (Number(parts.hour) !== HOUR) continue;
     const today = `${parts.year}-${parts.month}-${parts.day}`;
-    for (const [name, run] of FEATURES) {
+    const company = await tenancy.runAs({ companyId: c.id }, () => models.Company.findByPk(c.id));
+    if (!company) continue;
+    const modules = modulesOf(company);
+    for (const [name, module, run] of FEATURES) {
+      if (!modules.has(module)) continue;
       await run(c.id, today).catch((e) => console.error(`${name} jobs failed for company ${c.id}`, e));
     }
   }
