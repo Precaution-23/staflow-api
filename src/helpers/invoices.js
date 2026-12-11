@@ -16,7 +16,7 @@ const RequestError = require("../utils/RequestError");
 const { planOf, monthlyCost, discountPercent, INCLUDED_PEOPLE } = require("./plans");
 const { sendEmail, webUrl, escapeHtml } = require("./email");
 
-const { Invoice, Company, User } = models;
+const { Invoice, Company, User, BillingCheck } = models;
 
 const MONTHS = 12;
 const DAYS_TO_PAY = 14;
@@ -53,7 +53,7 @@ function plain(row) {
  * What a year from periodStart costs the company now. freeMonths left out
  * counts the months that start on or before the company's free_until.
  */
-function terms(company, { periodStart, freeMonths } = {}) {
+function terms(company, { periodStart, freeMonths, credit = 0 } = {}) {
   const start = moment(periodStart, "YYYY-MM-DD", true);
   if (!start.isValid()) throw fail("period_start", "Use a date like 2027-01-01");
   const end = start.clone().add(MONTHS, "months").subtract(1, "day");
@@ -73,6 +73,8 @@ function terms(company, { periodStart, freeMonths } = {}) {
   const freeAmount = monthly * free;
   const pct = discountPercent(active);
   const discount = Math.round(((subtotal - freeAmount) * pct) / 100);
+  // Leavers' credits from last year, never more than the invoice
+  const credited = Math.min(Number(credit) || 0, subtotal - freeAmount - discount);
   return {
     plan: plan.key,
     plan_name: plan.name,
@@ -85,7 +87,8 @@ function terms(company, { periodStart, freeMonths } = {}) {
     subtotal,
     free_amount: freeAmount,
     discount_amount: discount,
-    amount: subtotal - freeAmount - discount,
+    credit_amount: credited,
+    amount: subtotal - freeAmount - discount - credited,
     period_start: start.format("YYYY-MM-DD"),
     period_end: end.format("YYYY-MM-DD"),
   };
@@ -109,33 +112,45 @@ async function find(id) {
 // Where the next invoice starts: after the last one, else when the trial
 // ends, else today
 async function nextStart(company) {
-  const last = (await list({ companyId: company.id })).find((i) => i.status !== "void");
+  const last = (await list({ companyId: company.id })).find((i) => i.kind === "year" && i.status !== "void");
   if (last) return moment(last.period_end).add(1, "day").format("YYYY-MM-DD");
   const trialEnd = company.status === "trial" && company.trial_ends_at ? moment(company.trial_ends_at).format("YYYY-MM-DD") : null;
   return trialEnd && trialEnd > today() ? trialEnd : today();
 }
 
 // The invoice a company would get (for the portal's "New invoice" form)
-async function draft(company, periodStart) {
-  return terms(company, { periodStart: periodStart || (await nextStart(company)) });
+async function draft(company, periodStart, freeMonths) {
+  return terms(company, { periodStart: periodStart || (await nextStart(company)), freeMonths, credit: await pendingCredit(company.id) });
+}
+
+// Leavers' credits (src/helpers/billing.js) not yet taken off an invoice
+async function pendingCredit(companyId) {
+  const rows = await asCompany(companyId, () => BillingCheck.findAll({ where: { status: "credit", applied_invoice_id: null } }));
+  return rows.reduce((n, r) => n + r.amount, 0);
+}
+
+// Invoice numbers run across companies: SF-2027-0001
+async function newNumber(issued) {
+  const [{ n }] = await sequelize.query("SELECT nextval('invoice_numbers') AS n", { type: sequelize.QueryTypes.SELECT });
+  return `SF-${issued.slice(0, 4)}-${String(n).padStart(4, "0")}`;
 }
 
 const owner = () => User.findOne({ where: { is_owner: true }, order: [["id", "ASC"]] });
 
 async function create(admin, company, { period_start: periodStart, free_months: freeMonths, note, send, to }) {
-  const t = terms(company, { periodStart, freeMonths });
+  const t = terms(company, { periodStart, freeMonths, credit: await pendingCredit(company.id) });
   const clash = (await list({ companyId: company.id })).find(
-    (i) => i.status !== "void" && i.period_start <= t.period_end && i.period_end >= t.period_start,
+    (i) => i.kind === "year" && i.status !== "void" && i.period_start <= t.period_end && i.period_end >= t.period_start,
   );
   if (clash) throw fail("period_start", `${clash.number} already covers part of that year. Void it first, or start after ${long(clash.period_end)}.`);
 
   const invoice = await asCompany(company.id, async () => {
     const o = await owner();
-    const [{ n }] = await sequelize.query("SELECT nextval('invoice_numbers') AS n", { type: sequelize.QueryTypes.SELECT });
     const issued = today();
-    return Invoice.create({
+    const created = await Invoice.create({
       ...t,
-      number: `SF-${issued.slice(0, 4)}-${String(n).padStart(4, "0")}`,
+      kind: "year",
+      number: await newNumber(issued),
       company_name: company.name,
       bill_to_name: o ? `${o.first_name} ${o.last_name}`.trim() : null,
       bill_to_email: o?.email ?? null,
@@ -145,6 +160,9 @@ async function create(admin, company, { period_start: periodStart, free_months: 
       admin_id: admin.id,
       admin_name: admin.name,
     });
+    // The credits it took off are used up
+    if (t.credit_amount) await BillingCheck.update({ applied_invoice_id: created.id }, { where: { status: "credit", applied_invoice_id: null } });
+    return created;
   });
   if (send) return email(invoice.id, to);
   return find(invoice.id);
@@ -219,23 +237,41 @@ async function pdf(inv) {
     y -= sub ? 38 : 26;
   };
   const monthly = inv.billed_people * inv.price;
-  line(
-    `${plan.name} plan, ${long(inv.period_start)} to ${long(inv.period_end)}`,
-    `${inv.billed_people} people × ${cedis(inv.price)} a person a month × ${inv.months} months` +
-      (inv.billed_people > inv.active_people ? ` (every plan covers at least ${INCLUDED_PEOPLE} people)` : ""),
-    cedis(inv.subtotal),
-  );
+  if (inv.kind === "topup")
+    line(
+      `Top-up: ${inv.billed_people} more ${inv.billed_people === 1 ? "person" : "people"} on ${plan.name}, ${long(inv.period_start)} to ${long(inv.period_end)}`,
+      `${inv.billed_people} × ${cedis(inv.price)} a person a month × ${inv.months} months left in the year`,
+      cedis(inv.subtotal),
+    );
+  else
+    line(
+      `${plan.name} plan, ${long(inv.period_start)} to ${long(inv.period_end)}`,
+      `${inv.billed_people} people × ${cedis(inv.price)} a person a month × ${inv.months} months` +
+        (inv.billed_people > inv.active_people ? ` (every plan covers at least ${INCLUDED_PEOPLE} people)` : ""),
+      cedis(inv.subtotal),
+    );
   if (inv.free_months)
     line(`${inv.free_months === 1 ? "1 month" : `${inv.free_months} months`} free`, `${inv.free_months} × ${cedis(monthly)}`, `−${cedis(inv.free_amount)}`);
   if (inv.discount_amount)
     line(`Volume discount (${inv.discount_percent}%)`, `For teams of ${inv.discount_percent === 20 ? "251" : "101"} people or more`, `−${cedis(inv.discount_amount)}`);
+  if (inv.credit_amount) line("Credit for leavers", "From last year's quarterly checks: people you'd paid for who left", `−${cedis(inv.credit_amount)}`);
   rule(y + 12);
   y -= 8;
   text("Total due", M, y, { size: 13, font: bold });
   right(cedis(inv.amount), width - M, y, { size: 13, font: bold });
   y -= 16;
   text("Amounts in Ghana cedis (GHS).", M, y, { size: 8, color: MUTED });
-  y -= 36;
+  y -= 12;
+  const basis =
+    inv.kind === "topup"
+      ? `${inv.active_people} active people on ${long(inv.period_start)}, ${inv.billed_people} more than your invoice covered.`
+      : `Billed for ${inv.billed_people} people: ${inv.active_people} active on ${long(inv.issued_on)}${inv.billed_people > inv.active_people ? `, at least ${INCLUDED_PEOPLE}` : ""}.`;
+  text(basis, M, y, { size: 8, color: MUTED });
+  y -= 11;
+  text("We check every 3 months: a change of 5 people or more (10% from 50 people) brings a top-up invoice, or a credit off next year's.", M, y, { size: 8, color: MUTED });
+  y -= 11;
+  text(`You'll hear 14 days before. The details: ${webUrl("/billing")}`, M, y, { size: 8, color: MUTED });
+  y -= 30;
 
   // Paid / void
   if (inv.status !== "unpaid") {
@@ -336,7 +372,11 @@ async function markUnpaid(id) {
 async function voidInvoice(id, reason) {
   const inv = await find(id);
   if (inv.status === "paid") throw new Error("That invoice is paid. Mark it unpaid first if it was a mistake");
-  await asCompany(inv.company_id, () => Invoice.update({ status: "void", void_reason: reason?.trim() || null }, { where: { id: inv.id } }));
+  await asCompany(inv.company_id, async () => {
+    await Invoice.update({ status: "void", void_reason: reason?.trim() || null }, { where: { id: inv.id } });
+    // Credits it took off go back for the next one
+    await BillingCheck.update({ applied_invoice_id: null }, { where: { applied_invoice_id: inv.id } });
+  });
   return find(id);
 }
 
@@ -344,4 +384,23 @@ async function voidInvoice(id, reason) {
 const ours = async () => (await Invoice.findAll({ order: [["period_start", "DESC"], ["id", "DESC"]] })).map(plain);
 const oursOne = async (id) => plain(await Invoice.findByPk(id));
 
-module.exports = { terms, draft, create, list, find, email, markPaid, markUnpaid, voidInvoice, pdf, ours, oursOne, cedis };
+module.exports = {
+  terms,
+  draft,
+  create,
+  list,
+  find,
+  email,
+  markPaid,
+  markUnpaid,
+  voidInvoice,
+  pdf,
+  ours,
+  oursOne,
+  cedis,
+  long,
+  owner,
+  newNumber,
+  pendingCredit,
+  DAYS_TO_PAY,
+};

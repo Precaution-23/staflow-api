@@ -7,6 +7,7 @@ const signing = require("./signing");
 const onboarding = require("./onboarding");
 const performance = require("./performance");
 const surveys = require("./surveys");
+const billing = require("../helpers/billing");
 
 // Each company's daily emails, at 8am its time. Called hourly: runs every
 // company where it has just turned 8am, for its local date.
@@ -38,6 +39,10 @@ async function dailyRun(now = new Date()) {
       if (!modules.has(module)) continue;
       await run(c.id, today).catch((e) => console.error(`${name} jobs failed for company ${c.id}`, e));
     }
+    // Every plan: the quarterly check of its invoice against the team
+    await tenancy
+      .runAs({ companyId: c.id }, () => billing.runDaily(today))
+      .catch((e) => console.error(`Billing checks failed for company ${c.id}`, e));
   }
 }
 

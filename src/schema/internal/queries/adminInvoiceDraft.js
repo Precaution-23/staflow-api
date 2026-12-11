@@ -11,7 +11,6 @@ module.exports = {
     await admin.signedInAdmin();
     const company = await admin.company(args.company_id);
     if (!company) throw new Error("Company not found");
-    if (args.free_months == null) return invoices.draft(company, args.period_start);
-    return invoices.terms(company, { periodStart: args.period_start, freeMonths: args.free_months });
+    return invoices.draft(company, args.period_start, args.free_months ?? undefined);
   },
 };

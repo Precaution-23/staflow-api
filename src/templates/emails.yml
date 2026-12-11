@@ -607,3 +607,23 @@ invoice:
     <p>The PDF is attached, with how to pay. Please use {{number}} as the payment reference.</p>
     {{note_html}}
     {{button_html}}
+
+# To a company's owner 14 days before a quarterly billing check that will
+# change what they pay (src/helpers/billing.js)
+billingNotice:
+  subject: "{{subject_line}}: a heads-up about your StaFlow bill"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Your StaFlow invoice for this year covers <strong>{{paid_for}}</strong>. {{company_name}} has <strong>{{active}}</strong> active in StaFlow today.</p>
+    {{change_html}}
+    <p>This isn't a bill. It's so nothing comes as a surprise. We check every 3 months, and only a change of at least 5 people counts (10% for teams of 50 or more). <a href="{{rules_url}}">How billing works</a>.</p>
+    {{button_html}}
+
+# To a company's owner when a quarterly check credits leavers
+billingCredit:
+  subject: "A credit on your next StaFlow invoice"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{company_name}}'s team is smaller than the invoice you paid for, so we've credited <strong>{{people}}</strong> for the {{months}} months left in your year: <strong>{{amount}}</strong>.</p>
+    <p>It comes off your next yearly invoice. <a href="{{rules_url}}">How billing works</a>.</p>
+    {{button_html}}
