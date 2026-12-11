@@ -595,3 +595,15 @@ planDecision:
     <p>You asked to move {{company_name}} to the <strong>{{plan_name}}</strong> plan.</p>
     {{approved_html}}{{declined_html}}{{note_html}}
     {{button_html}}
+
+# To a company's owner (or whoever the StaFlow team picks) with a StaFlow
+# invoice attached as a PDF
+invoice:
+  subject: "StaFlow invoice {{number}} for {{company_name}}"
+  body: |
+    <p>Hello,</p>
+    <p>Here's {{company_name}}'s StaFlow invoice <strong>{{number}}</strong> for the {{plan_name}} plan, {{period}}.</p>
+    <p style="font-size:18px;"><strong>{{amount}}</strong>, due by {{due}}.</p>
+    <p>The PDF is attached, with how to pay. Please use {{number}} as the payment reference.</p>
+    {{note_html}}
+    {{button_html}}

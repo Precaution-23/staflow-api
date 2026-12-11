@@ -43,6 +43,10 @@ const withMinimum = (p) => ({ ...p, included_people: INCLUDED_PEOPLE, minimum: I
 
 const TRIAL_PLAN = "complete";
 
+// Larger teams pay less on their yearly invoice (as the pricing page says):
+// 10% off from 101 active people, 20% off from 251
+const discountPercent = (activePeople) => (activePeople >= 251 ? 20 : activePeople >= 101 ? 10 : 0);
+
 // True while a new company's free trial runs
 const inTrial = (company, now = new Date()) =>
   company.status === "trial" && !!company.trial_ends_at && new Date(company.trial_ends_at) > now;
@@ -181,6 +185,7 @@ module.exports = {
   currentPlan,
   modulesOf,
   monthlyCost,
+  discountPercent,
   PERMISSION_MODULE,
   permissionsIn,
   moduleOfField,
