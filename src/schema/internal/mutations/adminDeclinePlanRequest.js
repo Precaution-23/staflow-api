@@ -1,0 +1,17 @@
+const { GraphQLNonNull, GraphQLString, GraphQLID } = require("graphql");
+const { AdminCompanyType } = require("../../types/admin");
+const admin = require("../../../helpers/admin");
+
+module.exports = {
+  type: new GraphQLNonNull(AdminCompanyType),
+  description: "Declines a plan request, and tells whoever asked. StaFlow admins only",
+  args: {
+    company_id: { type: new GraphQLNonNull(GraphQLID) },
+    request_id: { type: new GraphQLNonNull(GraphQLID) },
+    note: { type: GraphQLString, description: "Sent to whoever asked" },
+  },
+  async resolve(_, args) {
+    const me = await admin.signedInAdmin();
+    return admin.declineRequest(me, args.company_id, args.request_id, args.note);
+  },
+};

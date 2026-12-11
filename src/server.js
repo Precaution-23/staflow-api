@@ -8,7 +8,7 @@ const helmet = require("helmet");
 
 const schema = require("./schema/internal");
 const tenancy = require("./utils/tenancy");
-const { verifyAccess } = require("./helpers/jwt");
+const { verifyAccess, verifyAdmin } = require("./helpers/jwt");
 const { signedIn } = require("./context");
 const fileRoutes = require("./routes/files");
 
@@ -33,7 +33,11 @@ app.use((req, _res, next) => {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   const auth = verifyAccess(token);
-  tenancy.runAs(auth ? { companyId: auth.companyId, userId: auth.userId } : {}, next);
+  if (auth) return tenancy.runAs({ companyId: auth.companyId, userId: auth.userId }, next);
+  // The admin portal works with no company: tenant tables show nothing
+  // unless an admin field switches to one (src/helpers/admin.js)
+  const admin = verifyAdmin(token);
+  tenancy.runAs(admin ? { adminId: admin.adminId } : {}, next);
 });
 
 app.use("/files", fileRoutes);

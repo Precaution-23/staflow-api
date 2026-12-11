@@ -584,4 +584,14 @@ planRequest:
     Pays for now: {{from_plan}} (working on {{now_on}})<br />
     Active people: {{active_people}}<br />
     {{to_plan}} would cost: GH₵{{amount}} a month</p>
-    <p>Make the change with: <code>npm run plans -- set {{company_slug}} {{to_plan_key}}</code></p>
+    <p>Approve or decline it in the admin portal, under Requests.</p>
+    {{button_html}}
+
+# To whoever asked to change plan, once the StaFlow team decides
+planDecision:
+  subject: "Your request to move to {{plan_name}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>You asked to move {{company_name}} to the <strong>{{plan_name}}</strong> plan.</p>
+    {{approved_html}}{{declined_html}}{{note_html}}
+    {{button_html}}

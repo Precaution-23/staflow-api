@@ -1,8 +1,8 @@
 const { GraphQLNonNull, GraphQLString } = require("graphql");
-const { models } = require("../../../../database/models");
+const { sequelize, models } = require("../../../../database/models");
 const RequestError = require("../../../utils/RequestError");
 const { PLAN_KEYS, planOf, currentPlan, monthlyCost } = require("../../../helpers/plans");
-const { sendQuietly } = require("../../../helpers/email");
+const { sendQuietly, webUrl } = require("../../../helpers/email");
 const companyPlan = require("../queries/companyPlan");
 const { CompanyPlanType } = require("../../types/plans");
 
@@ -20,7 +20,22 @@ module.exports = {
     const company = ctx.company;
     if (plan === company.plan) throw new RequestError([{ field: "plan", message: "That's already your plan" }]);
 
-    await company.update({ requested_plan: plan, plan_requested_at: new Date() });
+    // A new request takes the place of one still waiting
+    await sequelize.transaction(async (transaction) => {
+      await models.PlanRequest.update({ status: "replaced" }, { where: { status: "pending" }, transaction });
+      await models.PlanRequest.create(
+        {
+          kind: "request",
+          from_plan: company.plan,
+          to_plan: plan,
+          requested_by_user_id: ctx.user.id,
+          requester_name: ctx.user.fullName(),
+          requester_email: ctx.user.email,
+        },
+        { transaction },
+      );
+      await company.update({ requested_plan: plan, plan_requested_at: new Date() }, { transaction });
+    });
 
     const active = await models.User.count({ where: { status: "active" } });
     const wanted = planOf(plan);
@@ -35,6 +50,7 @@ module.exports = {
       to_plan_key: wanted.key,
       active_people: active,
       amount: cost.amount.toLocaleString("en-GB"),
+      button: { label: "Open the admin portal", url: webUrl("/admin") },
     });
     return companyPlan.resolve(null, null, context);
   },

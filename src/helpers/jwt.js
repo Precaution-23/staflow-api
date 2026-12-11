@@ -25,4 +25,20 @@ function verifyAccess(token) {
   }
 }
 
-module.exports = { signAccess, verifyAccess, ACCESS_TTL };
+// 👉 The StaFlow team's admin portal: its own audience, so a company
+// sign-in can never be used as an admin one (or the other way round)
+const ADMIN_TTL = "8h";
+const signAdmin = (admin) => jwt.sign({ sub: admin.id }, SECRET(), { expiresIn: ADMIN_TTL, audience: "staflow-admin" });
+
+// { adminId }, or null
+function verifyAdmin(token) {
+  if (!token) return null;
+  try {
+    const p = jwt.verify(token, SECRET(), { audience: "staflow-admin" });
+    return { adminId: Number(p.sub) };
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { signAccess, verifyAccess, ACCESS_TTL, signAdmin, verifyAdmin, ADMIN_TTL };
