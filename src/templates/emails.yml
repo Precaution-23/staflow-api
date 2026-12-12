@@ -627,3 +627,21 @@ billingCredit:
     <p>{{company_name}}'s team is smaller than the invoice you paid for, so we've credited <strong>{{people}}</strong> for the {{months}} months left in your year: <strong>{{amount}}</strong>.</p>
     <p>It comes off your next yearly invoice. <a href="{{rules_url}}">How billing works</a>.</p>
     {{button_html}}
+
+# To the StaFlow team (STAFLOW_TEAM_EMAIL) when someone books a demo on the
+# public site. Reply goes to them.
+demoRequest:
+  subject: "Demo request: {{company}}"
+  body: |
+    <p>{{name}} at <strong>{{company}}</strong> would like a demo of StaFlow.</p>
+    {{details_html}}
+    <p>Reply to this email to answer them.</p>
+    {{button_html}}
+
+# To whoever booked a demo on the public site
+demoThanks:
+  subject: "Your StaFlow demo"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Thanks for asking to see StaFlow. We'll be in touch within one working day to find a time that suits you.</p>
+    <p>We'll show it with {{company}}'s own people, leave types and documents, and answer your questions. If anything comes up before then, just reply to this email.</p>
