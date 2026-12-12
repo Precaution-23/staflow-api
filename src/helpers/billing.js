@@ -97,6 +97,7 @@ async function tell(key, vars) {
   const company = await Company.findByPk(owner.company_id);
   await sendEmail(company, owner.email, key, {
     from_name: "StaFlow",
+    reply_to: process.env.STAFLOW_TEAM_EMAIL || process.env.MAIL_FROM_ADDRESS || "hello@staflow.app",
     first_name: owner.first_name,
     button: { label: "See the numbers", url: webUrl("/settings/plan") },
     rules_url: webUrl("/billing"),

@@ -92,6 +92,7 @@ function tellRequester(companyRow, request, approved) {
   if (!request.requester_email) return;
   sendQuietly(companyRow, request.requester_email, "planDecision", {
     from_name: "StaFlow",
+    reply_to: process.env.STAFLOW_TEAM_EMAIL || process.env.MAIL_FROM_ADDRESS || "hello@staflow.app",
     first_name: `${request.requester_name ?? ""}`.split(" ")[0] || "there",
     plan_name: planOf(request.to_plan).name,
     approved_html: approved ? "<p>It's done: the new plan is on now.</p>" : "",

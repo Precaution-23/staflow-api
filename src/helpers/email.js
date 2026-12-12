@@ -65,7 +65,8 @@ const button = (company, label, url) =>
 /**
  * Sends one email. Runs as the company (its logo is one of its files).
  * vars: the template's variables; `button: { label, url }` adds the button;
- * `attachments: [{ filename, content, contentType }]` attaches files.
+ * `attachments: [{ filename, content, contentType }]` attaches files;
+ * `reply_to` sends replies there instead of the company's reply-to.
  */
 async function sendEmail(company, to, key, vars = {}) {
   const t = loadTemplates();
@@ -95,7 +96,9 @@ async function sendEmail(company, to, key, vars = {}) {
   const message = {
     from: { name: vars.from_name || `${company.name} HR`, address: process.env.MAIL_FROM_ADDRESS || "hello@staflow.app" },
     to,
-    replyTo: company.reply_to_email || undefined,
+    // vars.reply_to: StaFlow writing as itself (invoices, billing, plans)
+    // wants replies, not the company's own reply-to address
+    replyTo: vars.reply_to || company.reply_to_email || undefined,
     subject,
     html,
     ...(vars.attachments?.length ? { attachments: vars.attachments } : {}),

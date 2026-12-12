@@ -64,6 +64,7 @@ test("the team invoices a company and emails it the PDF; the company sees it", a
   const mail = await waitForEmail(acme.owner.user.email, "invoice");
   assert.equal(mail.vars.amount, "GH₵5,400");
   assert.equal(mail.attachments[0].contentType, "application/pdf");
+  assert.equal(mail.replyTo, process.env.STAFLOW_TEAM_EMAIL || process.env.MAIL_FROM_ADDRESS || "hello@staflow.app", "replies reach the StaFlow team");
   assert.equal(mail.attachments[0].content.subarray(0, 4).toString(), "%PDF");
 
   // The same year twice isn't allowed

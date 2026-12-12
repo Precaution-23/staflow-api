@@ -335,6 +335,7 @@ async function email(id, to) {
     const company = await Company.findByPk(inv.company_id);
     await sendEmail(company, address, "invoice", {
       from_name: "StaFlow",
+      reply_to: team().email,
       number: inv.number,
       amount: cedis(inv.amount),
       plan_name: planOf(inv.plan).name,
