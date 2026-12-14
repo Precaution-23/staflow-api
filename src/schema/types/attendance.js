@@ -15,6 +15,7 @@ const AttendanceSettingsType = new GraphQLObjectType({
     end_time: { ...nnStr, description: "When the work day ends, HH:MM" },
     grace_minutes: { ...nnInt, description: "Minutes after the start before someone is late (and before the end, leaving early)" },
     allow_away: { ...nnBool, description: "People can clock in away from the offices; it's flagged" },
+    manager_digest: { ...nnBool, description: "Managers and HR get a morning email about the last working day" },
     office_networks: {
       type: list(GraphQLString),
       description: "IP addresses or ranges that count as the office. Only for attendance.settings",

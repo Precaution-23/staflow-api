@@ -21,7 +21,8 @@ const { AttendanceEntry, AttendanceCorrection, TimeOffRequest, DepartmentMember,
 // - holiday: a public holiday
 // - weekend: not one of the company's working days
 // - not_started: before they started (their start date, else when their
-//   account was made)
+//   account was made), or before the company's first clock-in: days
+//   before it used attendance aren't absences
 // - upcoming: a day still to come
 // - not_in: today, a working day, no clock-in yet, before the work day ends
 // - absent: a working day gone by (today too, once work hours are over)
@@ -42,6 +43,8 @@ const datesBetween = (from, to) => {
   return out;
 };
 const nameOf = (u) => (u ? u.fullName() : "Someone");
+const longDay = (d) =>
+  new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
 const longDate = (d) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(
     new Date(`${d}T00:00:00Z`),
@@ -119,16 +122,19 @@ async function cells(users, company, { from, to }, now = new Date()) {
   if (!users.length) return { dates: datesBetween(from, to), holidays: new Map(), byUser: new Map() };
   const ids = users.map((u) => Number(u.id));
   const r = await a.rules();
-  const [entries, leave, holidayList, started] = await Promise.all([
+  const [entries, leave, holidayList, started, firstClock] = await Promise.all([
     AttendanceEntry.findAll({ where: { user_id: ids, date: { [Op.between]: [from, to] } }, order: [["clock_in_at", "ASC"]] }),
     leaveBetween(ids, from, to),
     holidaysBetween(from, to),
     startDates(users, company),
+    AttendanceEntry.min("date"),
   ]);
   const holidays = new Map();
   for (const h of holidayList) if (!holidays.has(h.date)) holidays.set(h.date, h.name);
   const grouped = a.group(entries);
   const today = a.todayIn(company, now);
+  // Attendance counts from the company's first clock-in (today if none yet)
+  const tracking = firstClock ?? today;
   // After today's work hours, nobody's coming: not in yet becomes absent
   const dayOver = a.local(now, company).minutes >= a.minutesOf(r.config.end_time);
   const dates = datesBetween(from, to);
@@ -148,7 +154,7 @@ async function cells(users, company, { from, to }, now = new Date()) {
       else if (leaveType) status = "on_leave";
       else if (holiday) status = "holiday";
       else if (!workday) status = "weekend";
-      else if (date < started.get(uid)) status = "not_started";
+      else if (date < started.get(uid) || date < tracking) status = "not_started";
       else if (date > today) status = "upcoming";
       else if (date === today && !dayOver) status = "not_in";
       else status = "absent";
@@ -385,6 +391,86 @@ async function closeForgotten(company, today) {
   return open.length;
 }
 
+// 👉 The morning email (the daily job, after closeForgotten)
+
+// The working day before today that wasn't a public holiday, within a week
+async function lastWorkingDay(today) {
+  const { working } = await a.rules();
+  const holidays = new Set((await holidaysBetween(addDays(today, -7), addDays(today, -1))).map((h) => h.date));
+  for (let i = 1; i <= 7; i += 1) {
+    const d = addDays(today, -i);
+    if (working.includes(a.weekdayOf(d)) && !holidays.has(d)) return d;
+  }
+  return null;
+}
+
+// What's worth telling about a person's day, as a line of HTML, or null
+function issueLine(cell, user, company) {
+  const email = require("./email");
+  const bits = [];
+  if (cell.status === "absent") bits.push("absent");
+  if (cell.late) bits.push(`late, in at ${timeText(cell.first_in, company)}`);
+  if (cell.left_early) bits.push(`left early, out at ${timeText(cell.last_out, company)}`);
+  if (cell.auto_closed) bits.push("didn't clock out");
+  if (cell.away) bits.push("clocked in or out away from the offices");
+  return bits.length ? `<li><strong>${email.escapeHtml(user.fullName())}</strong>: ${bits.join("; ")}</li>` : null;
+}
+
+/**
+ * Each working morning: tells HR (attendance.manage) about everyone, and
+ * each other manager about their people, on the last working day: who was
+ * absent, late, left early, didn't clock out or was away, and corrections
+ * waiting for them. Nobody gets an empty email. Returns what it sent.
+ */
+async function morningDigest(company, today) {
+  const { config, working } = await a.rules();
+  if (!config.manager_digest) return { day: null, emails: 0 };
+  const isHoliday = (await holidaysBetween(today, today)).length > 0;
+  if (!working.includes(a.weekdayOf(today)) || isHoliday) return { day: null, emails: 0 };
+  const day = await lastWorkingDay(today);
+  if (!day) return { day: null, emails: 0 };
+
+  const users = await User.findAll({ where: { status: "active" }, order: [["first_name", "ASC"], ["last_name", "ASC"]] });
+  const { byUser } = await cells(users, company, { from: day, to: day }, new Date(`${today}T00:00:00Z`));
+  const lines = new Map();
+  for (const u of users) {
+    const line = issueLine(byUser.get(Number(u.id))[0], u, company);
+    if (line) lines.set(Number(u.id), line);
+  }
+  const pending = await AttendanceCorrection.findAll({ where: { status: "pending" }, attributes: ["approver_id", "user_id"] });
+
+  const hr = await hrPeople();
+  const hrIds = new Set(hr.map((u) => Number(u.id)));
+  const managerOfUser = new Map(await Promise.all(users.map(async (u) => [Number(u.id), await managerOf(u.id)])));
+  const managers = users.filter((m) => !hrIds.has(Number(m.id)) && [...managerOfUser.values()].includes(Number(m.id)));
+
+  const email = require("./email");
+  let sent = 0;
+  const send = async (to, people, waiting) => {
+    const mine = people.filter((id) => id !== Number(to.id) && lines.has(id)).map((id) => lines.get(id));
+    if (!mine.length && !waiting) return;
+    await email.sendEmail(company, to.email, "attendanceDigest", {
+      recipient: to.first_name,
+      day: longDay(day),
+      day_short: longDate(day).replace(/,? \d{4}$/, ""),
+      headline: mine.length ? `${mine.length} ${mine.length === 1 ? "person" : "people"} to look at` : "corrections waiting",
+      people_html: mine.length ? `<ul>${mine.join("")}</ul>` : "<p>Everyone was in on time.</p>",
+      waiting_html: waiting ? `<p>${waiting} ${waiting === 1 ? "correction is" : "corrections are"} waiting for you to decide.</p>` : "",
+      button: { label: waiting ? "Review corrections" : "Open the register", url: email.webUrl(waiting ? "/attendance/corrections" : "/attendance/register") },
+    });
+    sent += 1;
+  };
+  for (const u of hr) {
+    const waiting = pending.filter((c) => Number(c.user_id) !== Number(u.id) && (!c.approver_id || Number(c.approver_id) === Number(u.id))).length;
+    await send(u, users.map((x) => Number(x.id)), waiting);
+  }
+  for (const m of managers) {
+    const team = users.filter((x) => managerOfUser.get(Number(x.id)) === Number(m.id)).map((x) => Number(x.id));
+    await send(m, team, pending.filter((c) => Number(c.approver_id) === Number(m.id)).length);
+  }
+  return { day, emails: sent };
+}
+
 // 👉 Emails
 
 // Sends in the background, so a failed email never fails the request
@@ -452,4 +538,6 @@ module.exports = {
   decide,
   cancel,
   closeForgotten,
+  lastWorkingDay,
+  morningDigest,
 };

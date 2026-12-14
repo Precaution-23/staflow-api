@@ -670,3 +670,12 @@ attendanceAutoClosed:
     {{days_html}}
     <p>If you finished at a different time, ask for a correction.</p>
     {{button_html}}
+
+attendanceDigest:
+  subject: "Attendance for {{day_short}}: {{headline}}"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p>Here's how {{day}} went.</p>
+    {{people_html}}
+    {{waiting_html}}
+    {{button_html}}

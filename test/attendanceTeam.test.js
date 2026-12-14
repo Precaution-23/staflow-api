@@ -129,6 +129,9 @@ test("the register: present, late, left early, absent, on leave, holiday and wee
   assert.deepEqual(efua.cells.map((c) => c.status), ["not_started", "not_started", "absent"]);
 
   assert.equal(err(await api.gql(REGISTER, { f: "2026-03-01", t: "2026-04-15" }, owner())), "Choose 31 days or fewer");
+  // Before the company's first clock-in nobody is absent: it wasn't using attendance
+  const before = ok(await api.gql(REGISTER, { f: "2026-02-26", t: "2026-02-27" }, owner())).attendanceRegister.people.find((p) => Number(p.user.id) === yaw);
+  assert.deepEqual(before.cells.map((c) => c.status), ["not_started", "not_started"]);
   // A manager sees their team only; a day of theirs, and nobody else's
   const theirs = ok(await api.gql(REGISTER, { f: "2026-03-02", t: "2026-03-02" }, as(0))).attendanceRegister;
   assert.equal(theirs.people.length, 2);
@@ -183,7 +186,7 @@ test("a forgotten clock-out is closed at the end of the day, and can be correcte
   const open = await entry(yaw, `${day}T09:00:00Z`, null);
   const todays = await entry(idOf(0), `${today}T00:01:00Z`, null);
 
-  assert.deepEqual(await jobs.runDaily(Number(acme.company.id), today), { closed: 1 });
+  assert.equal((await jobs.runDaily(Number(acme.company.id), today)).closed, 1);
   await asAcme(async () => {
     await open.reload();
     await todays.reload();
@@ -211,4 +214,53 @@ test("a forgotten clock-out is closed at the end of the day, and can be correcte
   assert.equal(ok(await api.gql(CANCEL, { id: last.id }, as(2))).cancelAttendanceCorrection.status, "cancelled");
   const mine = ok(await api.gql(`{ myAttendanceCorrections { status } }`, {}, as(2))).myAttendanceCorrections;
   assert.deepEqual(mine.map((m) => m.status), ["cancelled", "declined", "approved"]);
+});
+
+test("the attendance report: days, hours and the attendance rate per person", async () => {
+  // The week the register test set up: Yaw present Mon, late and early Tue,
+  // absent Wed, on leave Thu, a holiday Fri
+  const REPORT = `query ($f: String, $t: String) { report(key: "attendance", from: $f, to: $t) { columns { key } rows summary { label value } chart { labels series { data } } } }`;
+  const r = ok(await api.gql(REPORT, { f: "2026-03-02", t: "2026-03-08" }, owner())).report;
+  const yaw = r.rows.find((row) => row.name === acme.staff[2].user.first_name + " " + "Boateng");
+  assert.deepEqual(
+    { expected: yaw.expected, present: yaw.present, late: yaw.late, left_early: yaw.left_early, absent: yaw.absent, on_leave: yaw.on_leave, hours: yaw.hours, rate: yaw.rate },
+    { expected: 3, present: 2, late: 1, left_early: 1, absent: 1, on_leave: 1, hours: 15, rate: 67 },
+  );
+  assert.ok(r.summary.find((s) => s.label === "Days absent"));
+  assert.deepEqual(r.chart.labels, ["Present", "Late", "Left early", "Absent", "On leave"]);
+
+  // In the list for HR; not for someone without attendance.manage
+  const keys = (t) => api.gql(`{ reports { key } }`, {}, t);
+  assert.ok(ok(await keys(owner())).reports.some((x) => x.key === "attendance"));
+  assert.match(err(await api.gql(REPORT, { f: "2026-03-02", t: "2026-03-08" }, as(0))), /permission/);
+  assert.equal(err(await api.gql(REPORT, { f: "2025-01-01", t: "2026-03-08" }, owner())), "Choose a year or less");
+});
+
+test("the morning email: HR hears about everyone, a manager about their team", async () => {
+  const team = require("../src/helpers/attendanceTeam");
+  const { outbox } = require("../src/helpers/email");
+  outbox.length = 0;
+  // Wednesday 4 March: about Tuesday 3rd, when Yaw was late and left early
+  // and Kofi and the owner didn't clock in
+  assert.equal(await asAcme(() => team.lastWorkingDay("2026-03-04")), "2026-03-03");
+  // Monday looks back to Friday… unless Friday was a holiday (6 March): Thursday
+  assert.equal(await asAcme(() => team.lastWorkingDay("2026-03-09")), "2026-03-05");
+
+  const sent = await asAcme(() => team.morningDigest(company, "2026-03-04"));
+  assert.equal(sent.day, "2026-03-03");
+  const toKofi = await waitForEmail(emailOf(0), "attendanceDigest");
+  assert.match(toKofi.subject, /Attendance for Tue,? 3 Mar: 1 person to look at/);
+  assert.match(toKofi.html, /late, in at 09:00; left early, out at 15:00/);
+  assert.doesNotMatch(toKofi.html, /absent/);
+  const toOwner = await waitForEmail(acme.owner.user.email, "attendanceDigest");
+  assert.match(toOwner.html, /Kofi Mensah<\/strong>: absent/);
+  assert.match(toOwner.html, /late, in at 09:00/);
+  // Efua hadn't started yet; nobody else gets one
+  assert.equal(outbox.filter((m) => m.key === "attendanceDigest").length, 2);
+
+  // Not on a weekend, and not when HR turns it off
+  assert.deepEqual(await asAcme(() => team.morningDigest(company, "2026-03-07")), { day: null, emails: 0 });
+  ok(await api.gql(`mutation { updateAttendanceSettings(manager_digest: false) { manager_digest } }`, {}, owner()));
+  assert.deepEqual(await asAcme(() => team.morningDigest(company, "2026-03-04")), { day: null, emails: 0 });
+  ok(await api.gql(`mutation { updateAttendanceSettings(manager_digest: true) { manager_digest } }`, {}, owner()));
 });

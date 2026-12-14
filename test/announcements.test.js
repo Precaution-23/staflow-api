@@ -98,12 +98,12 @@ test("announcements for departments reach their sub-departments; pinned come fir
   assert.match(err(await api.gql(`{ announcements(scope: "manage") { total } }`, {}, as(0))), /permission/);
 });
 
-test("reports: need reports.view; pay and performance need their own permission too", async () => {
+test("reports: need reports.view; attendance, pay and performance need their own permission too", async () => {
   const run = (key, token = owner(), extra = "") => api.gql(`query ($k: String!) { report(key: $k${extra}) { title columns { key label type } rows summary { label value } chart { kind labels series { name data } } } }`, { k: key }, token);
   assert.deepEqual(ok(await api.gql(`{ reports { key } }`, {}, as(0))).reports, []);
   assert.match(err(await run("people", as(0))), /permission/);
   const keys = ok(await api.gql(`{ reports { key } }`, {}, owner())).reports.map((r) => r.key);
-  assert.deepEqual(keys, ["people", "headcount", "joiners_leavers", "time_off", "pay", "performance"]);
+  assert.deepEqual(keys, ["people", "headcount", "joiners_leavers", "time_off", "attendance", "pay", "performance"]);
 
   const people = ok(await run("people")).report;
   assert.equal(people.rows.length, 4);

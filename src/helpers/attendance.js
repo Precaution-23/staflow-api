@@ -105,6 +105,7 @@ function checkSettings(input, current) {
     else values.grace_minutes = g;
   }
   if (input.allow_away != null) values.allow_away = !!input.allow_away;
+  if (input.manager_digest != null) values.manager_digest = !!input.manager_digest;
   if (input.office_networks != null) {
     const list = [...new Set(input.office_networks.map((n) => `${n}`.trim()).filter(Boolean))];
     const bad = list.filter((n) => !parseNetwork(n));

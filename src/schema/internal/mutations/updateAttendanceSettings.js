@@ -10,6 +10,7 @@ module.exports = {
     end_time: { type: GraphQLString, description: "HH:MM" },
     grace_minutes: { type: GraphQLInt },
     allow_away: { type: GraphQLBoolean },
+    manager_digest: { type: GraphQLBoolean, description: "The morning email to managers and HR" },
     office_networks: { type: new GraphQLList(new GraphQLNonNull(GraphQLString)), description: "IP addresses or CIDR ranges" },
   },
   async resolve(_, args, context) {

@@ -24,6 +24,14 @@ const REPORTS = [
   { key: "headcount", title: "Headcount", icon: "tabler-chart-line", description: "How many people by department and employment type, and month by month", needs: [] },
   { key: "joiners_leavers", title: "Joiners and leavers", icon: "tabler-arrows-exchange", description: "Who joined and who left between two dates, and why they left", needs: [] },
   { key: "time_off", title: "Time off taken", icon: "tabler-beach", description: "Approved days off per person and leave type between two dates", needs: [] },
+  {
+    key: "attendance",
+    title: "Attendance",
+    icon: "tabler-clock-check",
+    description: "Each person's days present, late, left early, absent and on leave, and hours worked, between two dates",
+    needs: ["attendance.manage"],
+    module: "attendance",
+  },
   { key: "pay", title: "Pay", icon: "tabler-cash", description: "Everyone's current pay, what changed between two dates, and their benefits", needs: ["pay.manage"] },
   { key: "performance", title: "Performance", icon: "tabler-target-arrow", description: "Each person's agreement, review progress, score and overall rating for a year", needs: ["performance.manage"] },
 ];
@@ -41,7 +49,10 @@ const LEAVE_REASONS = {
 const fail = (field, message) => new RequestError([{ field, message }]);
 const isDate = (v) => moment(v, "YYYY-MM-DD", true).isValid();
 const day = (d) => (d ? moment(d).format("YYYY-MM-DD") : null);
-const available = (ctx) => ctx.can("reports.view") ? REPORTS.filter((r) => r.needs.every((k) => ctx.can(k))) : [];
+// A report of a module needs the module too (attendance.manage goes with
+// it, but say so)
+const available = (ctx) =>
+  ctx.can("reports.view") ? REPORTS.filter((r) => r.needs.every((k) => ctx.can(k)) && (!r.module || ctx.hasModule(r.module))) : [];
 
 // Dates and the department to filter by: defaults from 1 January to today
 function cleanFilters({ from, to }) {
@@ -349,11 +360,81 @@ async function performanceReport({ to, department_id }) {
   };
 }
 
+// The attendance report: each person's days between two dates, by the
+// statuses in helpers/attendanceTeam.js. Days before someone started or
+// after they left don't count.
+const MAX_ATTENDANCE_DAYS = 366;
+async function attendanceReport({ from, to, department_id, company }) {
+  const team = require("./attendanceTeam");
+  if (moment(to).diff(moment(from), "days") + 1 > MAX_ATTENDANCE_DAYS) throw fail("from", "Choose a year or less");
+  const people = (await staff(department_id)).filter((p) => p.started <= to && (!p.left_on || p.left_on >= from));
+  const { byUser } = await team.cells(people.map((p) => p.user), company, { from, to });
+  const hm = (m) => Math.round((m / 60) * 10) / 10;
+  const rows = people.map((p) => {
+    const days = byUser.get(Number(p.user.id)).filter((c) => !p.left_on || c.date <= p.left_on);
+    const n = (fn) => days.filter(fn).length;
+    const present = n((c) => c.entries.length > 0);
+    const absent = n((c) => c.status === "absent");
+    const minutes = days.reduce((sum, c) => sum + c.minutes, 0);
+    // Expected: working days they were there for, less leave and holidays
+    const expected = present + absent;
+    return {
+      name: p.user.fullName(),
+      department: p.department,
+      expected,
+      present,
+      late: n((c) => c.late),
+      left_early: n((c) => c.left_early),
+      absent,
+      on_leave: n((c) => c.status === "on_leave"),
+      not_clocked_out: n((c) => c.auto_closed),
+      away: n((c) => c.away),
+      hours: hm(minutes),
+      average: present ? hm(minutes / present) : 0,
+      rate: expected ? Math.round((present / expected) * 100) : null,
+    };
+  });
+  const sum = (k) => rows.reduce((t, r) => t + (r[k] || 0), 0);
+  const expected = sum("expected");
+  return {
+    columns: [
+      { key: "name", label: "Name", type: "text" },
+      { key: "department", label: "Department", type: "text" },
+      { key: "expected", label: "Working days", type: "number" },
+      { key: "present", label: "Present", type: "number" },
+      { key: "late", label: "Late", type: "number" },
+      { key: "left_early", label: "Left early", type: "number" },
+      { key: "absent", label: "Absent", type: "number" },
+      { key: "on_leave", label: "On leave", type: "number" },
+      { key: "not_clocked_out", label: "Didn't clock out", type: "number" },
+      { key: "away", label: "Away", type: "number" },
+      { key: "hours", label: "Hours", type: "number" },
+      { key: "average", label: "Hours a day", type: "number" },
+      { key: "rate", label: "Attendance %", type: "number" },
+    ],
+    rows: rows.sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.name.localeCompare(b.name)),
+    summary: [
+      { label: "Attendance", value: expected ? `${Math.round((sum("present") / expected) * 100)}%` : "–" },
+      { label: "Days late", value: `${sum("late")}` },
+      { label: "Days absent", value: `${sum("absent")}` },
+      { label: "Hours worked", value: `${Math.round(sum("hours")).toLocaleString("en-GB")}` },
+    ],
+    chart: rows.length
+      ? {
+          kind: "bar",
+          labels: ["Present", "Late", "Left early", "Absent", "On leave"],
+          series: [{ name: "Days", data: [sum("present"), sum("late"), sum("left_early"), sum("absent"), sum("on_leave")] }],
+        }
+      : null,
+  };
+}
+
 const BUILDERS = {
   people: peopleReport,
   headcount: headcountReport,
   joiners_leavers: joinersLeaversReport,
   time_off: timeOffReport,
+  attendance: attendanceReport,
   pay: payReport,
   performance: performanceReport,
 };
@@ -363,8 +444,9 @@ async function run(ctx, { key, from, to, department_id }) {
   const meta = REPORTS.find((r) => r.key === key);
   if (!meta) throw new Error("There's no such report");
   for (const k of meta.needs) ctx.need(k, `see the ${meta.title.toLowerCase()} report`);
+  if (meta.module && !ctx.hasModule(meta.module)) throw fail("key", `${meta.title} isn't part of your company's StaFlow plan`);
   const filters = { ...cleanFilters({ from, to }), department_id: department_id ? Number(department_id) : null };
-  const out = await BUILDERS[key](filters);
+  const out = await BUILDERS[key]({ ...filters, company: ctx.company });
   return { key, title: meta.title, description: meta.description, from: filters.from, to: filters.to, ...out };
 }
 

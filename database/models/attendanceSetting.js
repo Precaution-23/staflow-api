@@ -18,6 +18,8 @@ module.exports = (sequelize, DataTypes) => {
       grace_minutes: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 10 },
       allow_away: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
       office_networks: { type: DataTypes.ARRAY(DataTypes.STRING(50)), allowNull: false, defaultValue: [] },
+      // Email managers and HR each working morning about the day before
+      manager_digest: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
       updated_by: DataTypes.INTEGER,
     },
     { sequelize, modelName: "AttendanceSetting", tableName: "attendance_settings" },
