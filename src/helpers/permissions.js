@@ -43,6 +43,12 @@ const PERMISSIONS = [
     description: "See everyone's requests and balances, record time off for people, add or remove days, and cancel leave",
   },
   {
+    key: "attendance.settings",
+    area: "Attendance",
+    title: "Attendance settings",
+    description: "Work hours, lateness grace, offices and office networks, and whether people can clock in away",
+  },
+  {
     key: "documents.manage",
     area: "Documents",
     title: "Manage company documents",

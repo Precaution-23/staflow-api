@@ -11,6 +11,7 @@
 const MODULES = [
   { key: "people", title: "People and profiles", description: "Directory, profiles, departments, roles and the dashboard" },
   { key: "time_off", title: "Time off", description: "Requests, approvals, balances, Who's off and reminders" },
+  { key: "attendance", title: "Attendance", description: "Clocking in and out, lateness, absences and timesheets" },
   { key: "documents", title: "Documents", description: "Company documents, personal documents and expiry reminders" },
   { key: "announcements", title: "Announcements", description: "Company news, pinned posts and who has read them" },
   { key: "joining", title: "Onboarding and offboarding", description: "Checklists for joiners and leavers, from reusable templates" },
@@ -29,7 +30,7 @@ const MODULE_KEYS = MODULES.map((m) => m.key);
 const INCLUDED_PEOPLE = 20;
 
 const STARTER = ["people", "time_off", "documents", "announcements"];
-const GROWTH = [...STARTER, "joining", "signing", "reports"];
+const GROWTH = [...STARTER, "attendance", "joining", "signing", "reports"];
 const PLANS = [
   { key: "starter", name: "Starter", price: 15, modules: STARTER, summary: "Leave, records and documents in one place" },
   { key: "growth", name: "Growth", price: 30, modules: GROWTH, summary: "For companies that onboard often and sign lots of paperwork" },
@@ -79,6 +80,7 @@ const PERMISSION_MODULE = {
   "announcements.manage": "announcements",
   "reports.view": "reports",
   "surveys.manage": "surveys",
+  "attendance.settings": "attendance",
 };
 
 // Takes out the permissions of modules the company doesn't have
@@ -98,6 +100,7 @@ const FIELD_RULES = [
   ["announcements", /announcement/i],
   ["surveys", /survey/i],
   ["reports", /^reports?$/],
+  ["attendance", /attendance|^clock(in|out)$/i],
   ["time_off", /timeoff|whoisoff|publicholiday/i],
   ["documents", /document/i],
 ];

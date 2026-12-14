@@ -44,8 +44,8 @@ test("the plans: prices, what each opens, and the first 20 people included", asy
     list.map((p) => [p.key, p.price, p.minimum, p.modules.length]),
     [
       ["starter", 15, 300, 4],
-      ["growth", 30, 600, 7],
-      ["complete", 45, 900, 11],
+      ["growth", 30, 600, 8],
+      ["complete", 45, 900, 12],
     ],
   );
   assert.ok(list.every((p) => p.included_people === 20));
@@ -113,10 +113,10 @@ test("on Starter, the other modules' fields refuse and their permissions go", as
   assert.equal(ok(await api.gql(`query ($c: String!) { openJobVacancies(company: $c) { total } }`, { c: acme.company.slug })).openJobVacancies.total, 1);
 });
 
-test("Growth adds onboarding, signing and reports, not hiring", async () => {
+test("Growth adds attendance, onboarding, signing and reports, not hiring", async () => {
   await setPlan("growth");
   const data = ok(await me());
-  assert.deepEqual(data.company.modules, ["people", "time_off", "documents", "announcements", "joining", "signing", "reports"]);
+  assert.deepEqual(data.company.modules, ["people", "time_off", "attendance", "documents", "announcements", "joining", "signing", "reports"]);
   assert.equal(data.companyPlan.monthly_amount, 600);
   ok(await api.gql(`query { signingToDoCount }`, {}, staff()));
   ok(await api.gql(`query { reports { key } }`, {}, owner()));
@@ -157,6 +157,7 @@ test("every API field belongs to the module its name says", () => {
     announcements: ["unreadAnnouncements", "publishAnnouncement"],
     surveys: ["respondToSurvey", "surveyResults"],
     reports: ["report", "reports"],
+    attendance: ["attendanceSettings", "clockIn", "clockOut", "myAttendance", "saveAttendanceSite"],
     time_off: ["whoIsOff", "requestTimeOff", "publicHolidays"],
     documents: ["documentsToReadCount", "allPersonalDocuments", "createDocumentFolder"],
     people: ["me", "company", "people", "inviteUsers", "requestUpload", "plans", "companyPlan", "requestPlanChange", "celebrations"],
