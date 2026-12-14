@@ -68,6 +68,8 @@ const AttendanceEntryType = new GraphQLObjectType({
     ...placeFields("in"),
     ...placeFields("out"),
     note: str,
+    auto_closed: { ...nnBool, description: "Nobody clocked out, so it was closed at the end of the work day", resolve: (e) => !!e.auto_closed },
+    corrected: { ...nnBool, description: "Made or changed by an approved correction", resolve: (e) => !!e.corrected_by },
   }),
 });
 
@@ -83,7 +85,130 @@ const AttendanceDayType = new GraphQLObjectType({
     late: nnBool,
     left_early: nnBool,
     away: { ...nnBool, description: "A clock-in or out away from the offices" },
+    auto_closed: { ...nnBool, description: "A clock-out the daily job made" },
     entries: { type: list(AttendanceEntryType) },
+  }),
+});
+
+const userOf = (field = "user_id") => ({
+  type: lazyUser(),
+  resolve: (r) => r.user ?? (r[field] ? models().User.findByPk(r[field]) : null),
+});
+const models = () => require("../../../database/models").models;
+// people.js requires much; loaded when the schema is built
+const lazyUser = () => require("./people").UserType;
+
+const STATUS = "present, late, left_early, on_leave, holiday, weekend, not_started, upcoming, not_in (today, not clocked in) or absent";
+
+const AttendanceCellType = new GraphQLObjectType({
+  name: "AttendanceCell",
+  description: "A person's day: their status, and their clock-ins if any",
+  fields: () => ({
+    user: { ...userOf(), type: new GraphQLNonNull(lazyUser()) },
+    date: nnStr,
+    status: { ...nnStr, description: STATUS },
+    first_in: iso("first_in"),
+    last_out: iso("last_out"),
+    open: nnBool,
+    minutes: nnInt,
+    workday: nnBool,
+    late: nnBool,
+    left_early: nnBool,
+    away: nnBool,
+    auto_closed: nnBool,
+    leave_type: { ...str, description: "The kind of leave they're on" },
+    holiday: { ...str, description: "The public holiday's name" },
+    clocks: { ...nnInt, description: "How many clock-ins", resolve: (c) => c.entries.length },
+    in_where: { ...str, description: "Where they first clocked in", resolve: (c) => c.entries[0]?.in_where ?? null },
+    in_site: {
+      ...str,
+      resolve: async (c) => {
+        const id = c.entries[0]?.in_site_id;
+        return id ? ((await models().AttendanceSite.findByPk(id))?.name ?? null) : null;
+      },
+    },
+    entries: { type: list(AttendanceEntryType) },
+  }),
+});
+
+const AttendanceTodayType = new GraphQLObjectType({
+  name: "AttendanceToday",
+  fields: () => ({
+    date: nnStr,
+    holiday: str,
+    counts: {
+      type: new GraphQLNonNull(
+        new GraphQLObjectType({
+          name: "AttendanceTodayCounts",
+          fields: { people: nnInt, in: { ...nnInt, description: "Clocked in now" }, clocked: { ...nnInt, description: "Clocked in today at all" }, late: nnInt, not_in: { ...nnInt, description: "Not clocked in on a working day (not in yet, or absent)" }, on_leave: nnInt, away: nnInt },
+        }),
+      ),
+    },
+    people: { type: list(AttendanceCellType) },
+  }),
+});
+
+const AttendanceRegisterType = new GraphQLObjectType({
+  name: "AttendanceRegister",
+  fields: () => ({
+    days: {
+      type: list(
+        new GraphQLObjectType({
+          name: "AttendanceRegisterDay",
+          fields: { date: nnStr, workday: nnBool, holiday: str },
+        }),
+      ),
+    },
+    people: {
+      type: list(
+        new GraphQLObjectType({
+          name: "AttendanceRegisterRow",
+          fields: () => ({
+            user: { type: new GraphQLNonNull(lazyUser()) },
+            cells: { type: list(AttendanceCellType) },
+            totals: {
+              type: new GraphQLNonNull(
+                new GraphQLObjectType({
+                  name: "AttendanceRegisterTotals",
+                  fields: {
+                    present: { ...nnInt, description: "Days with a clock-in" },
+                    late: nnInt,
+                    left_early: nnInt,
+                    absent: nnInt,
+                    on_leave: nnInt,
+                    minutes: nnInt,
+                  },
+                }),
+              ),
+            },
+          }),
+        }),
+      ),
+    },
+  }),
+});
+
+const AttendanceCorrectionType = new GraphQLObjectType({
+  name: "AttendanceCorrection",
+  description: "A request to fix a day's clock-in or out",
+  fields: () => ({
+    id: { type: new GraphQLNonNull(GraphQLID) },
+    user: { ...userOf(), type: new GraphQLNonNull(lazyUser()) },
+    date: nnStr,
+    entry_id: { type: GraphQLID, description: "The clock-in to change; none: add one" },
+    clock_in_at: iso("clock_in_at"),
+    clock_out_at: iso("clock_out_at"),
+    reason: nnStr,
+    status: { ...nnStr, description: "pending, approved, declined or cancelled" },
+    approver: { ...userOf("approver_id"), description: "Their manager; none: HR" },
+    decided_by: userOf("decided_by"),
+    decided_at: iso("decided_at"),
+    decision_note: str,
+    createdAt: iso("createdAt"),
+    can_decide: {
+      ...nnBool,
+      resolve: async (c, _, context) => require("../../helpers/attendanceTeam").canDecide(await context(), c),
+    },
   }),
 });
 
@@ -98,4 +223,14 @@ const AttendanceNowType = new GraphQLObjectType({
   }),
 });
 
-module.exports = { AttendanceSettingsType, AttendanceSiteType, AttendanceEntryType, AttendanceDayType, AttendanceNowType };
+module.exports = {
+  AttendanceSettingsType,
+  AttendanceSiteType,
+  AttendanceEntryType,
+  AttendanceDayType,
+  AttendanceNowType,
+  AttendanceCellType,
+  AttendanceTodayType,
+  AttendanceRegisterType,
+  AttendanceCorrectionType,
+};

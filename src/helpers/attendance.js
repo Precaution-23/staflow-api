@@ -45,6 +45,15 @@ function local(instant, company) {
 
 const todayIn = (company, now = new Date()) => local(now, company).date;
 
+// The instant a company-local date and HH:MM time happens
+function instantOf(date, hhmm, company) {
+  const guess = new Date(`${date}T${hhmm}:00Z`);
+  const l = local(guess, company);
+  const dayShift = Math.round((Date.parse(`${l.date}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86400000);
+  const offset = dayShift * 1440 + l.minutes - minutesOf(hhmm);
+  return new Date(guess.getTime() - offset * 60000);
+}
+
 // Metres between two points (haversine)
 function distance(lat1, lng1, lat2, lng2) {
   const rad = (d) => (d * Math.PI) / 180;
@@ -246,51 +255,70 @@ async function clockOut(ctx, input, ip, now = new Date()) {
   return entry.update({ clock_out_at: now, note, ...sideValues("out", loc, found, ip) });
 }
 
-// 👉 My attendance
+// 👉 Days
 
 const minutesBetween = (a, b) => Math.max(0, Math.round((b - a) / 60000));
+// ISO weekday (1 Monday … 7 Sunday) of a YYYY-MM-DD date
+const weekdayOf = (date) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
 
-/**
- * Days with clock-ins for a person, newest first: first in, last out,
- * minutes worked, and late or left early by the company's work hours.
- */
-async function days(userId, company, { from, to }, now = new Date()) {
+// What days are measured against: work hours and the working week
+async function rules() {
   const config = await settings();
   const working = (await TimeOffSetting.current()).working_days.map(Number);
+  return { config, working };
+}
+
+/**
+ * One person's entries for one day (oldest first) as a day: first in, last
+ * out, minutes worked, and late or left early by the work hours.
+ */
+function summarise(date, list, company, { config, working }, now = new Date()) {
+  const first = list[0];
+  const last = list[list.length - 1];
+  const open = !last.clock_out_at;
+  const workday = working.includes(weekdayOf(date));
+  const outLocal = last.clock_out_at ? local(last.clock_out_at, company) : null;
+  const start = minutesOf(config.start_time) + config.grace_minutes;
+  const end = minutesOf(config.end_time) - config.grace_minutes;
+  return {
+    date,
+    entries: list,
+    first_in: first.clock_in_at,
+    last_out: open ? null : last.clock_out_at,
+    open,
+    minutes: list.reduce((sum, e) => sum + minutesBetween(e.clock_in_at, e.clock_out_at ?? now), 0),
+    workday,
+    late: workday && local(first.clock_in_at, company).minutes > start,
+    // Clocked out on another day counts as staying late, not leaving early;
+    // a clock-out the job made isn't theirs, so it isn't leaving early
+    left_early: workday && !open && !last.auto_closed && outLocal.date === date && outLocal.minutes < end,
+    away: list.some((e) => e.in_where === "away" || e.out_where === "away"),
+    auto_closed: list.some((e) => e.auto_closed),
+  };
+}
+
+// Entries grouped by person, then date: Map(user_id → Map(date → [entries]))
+function group(entries) {
+  const out = new Map();
+  for (const e of entries) {
+    const uid = Number(e.user_id);
+    if (!out.has(uid)) out.set(uid, new Map());
+    const days = out.get(uid);
+    if (!days.has(e.date)) days.set(e.date, []);
+    days.get(e.date).push(e);
+  }
+  return out;
+}
+
+/** Days with clock-ins for a person, newest first */
+async function days(userId, company, { from, to }, now = new Date()) {
+  const r = await rules();
   const entries = await AttendanceEntry.findAll({
     where: { user_id: userId, date: { [Op.between]: [from, to] } },
     order: [["clock_in_at", "ASC"]],
   });
-  const byDate = new Map();
-  for (const e of entries) {
-    if (!byDate.has(e.date)) byDate.set(e.date, []);
-    byDate.get(e.date).push(e);
-  }
-  const start = minutesOf(config.start_time) + config.grace_minutes;
-  const end = minutesOf(config.end_time) - config.grace_minutes;
-  return [...byDate.entries()]
-    .sort(([a], [b]) => (a < b ? 1 : -1))
-    .map(([date, list]) => {
-      const first = list[0];
-      const last = list[list.length - 1];
-      const open = !last.clock_out_at;
-      const weekday = ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
-      const workday = working.includes(weekday);
-      const outLocal = last.clock_out_at ? local(last.clock_out_at, company) : null;
-      return {
-        date,
-        entries: list,
-        first_in: first.clock_in_at,
-        last_out: open ? null : last.clock_out_at,
-        open,
-        minutes: list.reduce((sum, e) => sum + minutesBetween(e.clock_in_at, e.clock_out_at ?? now), 0),
-        workday,
-        late: workday && local(first.clock_in_at, company).minutes > start,
-        // Clocked out on another day counts as staying late, not leaving early
-        left_early: workday && !open && outLocal.date === date && outLocal.minutes < end,
-        away: list.some((e) => e.in_where === "away" || e.out_where === "away"),
-      };
-    });
+  const byDate = group(entries).get(Number(userId)) ?? new Map();
+  return [...byDate.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).map(([date, list]) => summarise(date, list, company, r, now));
 }
 
 // Right now: the open entry (if any), today's minutes and today's entries
@@ -303,6 +331,13 @@ async function now(userId, company, at = new Date()) {
 module.exports = {
   local,
   todayIn,
+  instantOf,
+  minutesOf,
+  weekdayOf,
+  rules,
+  summarise,
+  group,
+  openEntry,
   distance,
   parseNetwork,
   onNetwork,

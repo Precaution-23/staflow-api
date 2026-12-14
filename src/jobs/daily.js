@@ -2,6 +2,7 @@ const { sequelize, models } = require("../../database/models");
 const tenancy = require("../utils/tenancy");
 const { modulesOf } = require("../helpers/plans");
 const timeOff = require("./timeOff");
+const attendance = require("./attendance");
 const documents = require("./documents");
 const signing = require("./signing");
 const onboarding = require("./onboarding");
@@ -15,6 +16,7 @@ const HOUR = 8;
 // Each runs only for companies whose plan has its module
 const FEATURES = [
   ["Time off", "time_off", timeOff.runDaily],
+  ["Attendance", "attendance", attendance.runDaily],
   ["Documents", "documents", documents.runDaily],
   ["Signing", "signing", signing.runDaily],
   ["Onboarding", "joining", onboarding.runDaily],

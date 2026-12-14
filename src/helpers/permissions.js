@@ -49,6 +49,12 @@ const PERMISSIONS = [
     description: "Work hours, lateness grace, offices and office networks, and whether people can clock in away",
   },
   {
+    key: "attendance.manage",
+    area: "Attendance",
+    title: "Everyone's attendance",
+    description: "See everyone's clock-ins, the Today board and the register, and decide anyone's corrections. Gets HR's attendance emails",
+  },
+  {
     key: "documents.manage",
     area: "Documents",
     title: "Manage company documents",

@@ -81,6 +81,7 @@ const PERMISSION_MODULE = {
   "reports.view": "reports",
   "surveys.manage": "surveys",
   "attendance.settings": "attendance",
+  "attendance.manage": "attendance",
 };
 
 // Takes out the permissions of modules the company doesn't have

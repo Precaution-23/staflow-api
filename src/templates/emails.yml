@@ -645,3 +645,28 @@ demoThanks:
     <p>Hi {{first_name}},</p>
     <p>Thanks for asking to see StaFlow. We'll be in touch within one working day to find a time that suits you.</p>
     <p>We'll show it with {{company}}'s own people, leave types and documents, and answer your questions. If anything comes up before then, just reply to this email.</p>
+
+attendanceCorrectionRequested:
+  subject: "{{employee}} asked for an attendance correction"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p><strong>{{employee}}</strong> has asked to {{kind}}: {{when}}.</p>
+    {{reason_html}}
+    {{button_html}}
+
+attendanceCorrectionDecided:
+  subject: "Your attendance correction was {{outcome}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{decider}} {{outcome}} your correction for {{when}}.</p>
+    {{note_html}}
+    {{button_html}}
+
+attendanceAutoClosed:
+  subject: "You didn't clock out"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>You didn't clock out, so StaFlow closed your time at the end of the work day:</p>
+    {{days_html}}
+    <p>If you finished at a different time, ask for a correction.</p>
+    {{button_html}}

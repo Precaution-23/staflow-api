@@ -29,6 +29,8 @@ module.exports = (sequelize, DataTypes) => {
       ...side("in"),
       ...side("out"),
       note: DataTypes.STRING(500),
+      auto_closed: { type: DataTypes.BOOLEAN, defaultValue: false },
+      corrected_by: DataTypes.INTEGER,
     },
     { sequelize, modelName: "AttendanceEntry", tableName: "attendance_entries" },
   );
