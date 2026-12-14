@@ -104,6 +104,12 @@ const PERMISSIONS = [
     description: "See and record everyone's pay, keep the extra pay fields and the benefits catalogue, and enrol people in benefits",
   },
   {
+    key: "payroll.manage",
+    area: "Payroll",
+    title: "Run payroll",
+    description: "Say who's on payroll and how they're paid, keep the allowances and deductions, see everyone's payroll details and use the pay calculator",
+  },
+  {
     key: "announcements.manage",
     area: "Announcements",
     title: "Post announcements",

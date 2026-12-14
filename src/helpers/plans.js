@@ -20,6 +20,7 @@ const MODULES = [
   { key: "hiring", title: "Hiring and careers site", description: "Job openings, candidates, interviews, evaluations and offers" },
   { key: "performance", title: "Performance", description: "Objectives, mid-year and year-end reviews, improvement plans" },
   { key: "pay", title: "Pay and benefits", description: "Pay history, pay fields and benefits" },
+  { key: "payroll", title: "Payroll", description: "PAYE and SSNIT worked out, allowances and deductions, pay runs and payslips" },
   { key: "surveys", title: "Surveys", description: "Pulse, eNPS and anonymous surveys" },
 ];
 const MODULE_KEYS = MODULES.map((m) => m.key);
@@ -77,6 +78,7 @@ const PERMISSION_MODULE = {
   "offboarding.manage": "joining",
   "performance.manage": "performance",
   "pay.manage": "pay",
+  "payroll.manage": "payroll",
   "announcements.manage": "announcements",
   "reports.view": "reports",
   "surveys.manage": "surveys",
@@ -97,6 +99,7 @@ const FIELD_RULES = [
   ["signing", /signing|signature/i],
   ["hiring", /jobvacanc|jobapplication|evaluationform|evaluationoption/i],
   ["performance", /performance|improvementplan|objective|companyvalues/i],
+  ["payroll", /payroll|payitem|taxtable/i],
   ["pay", /compensation|benefit|payoverview/i],
   ["announcements", /announcement/i],
   ["surveys", /survey/i],

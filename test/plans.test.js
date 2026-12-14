@@ -45,7 +45,7 @@ test("the plans: prices, what each opens, and the first 20 people included", asy
     [
       ["starter", 15, 300, 4],
       ["growth", 30, 600, 8],
-      ["complete", 45, 900, 12],
+      ["complete", 45, 900, 13],
     ],
   );
   assert.ok(list.every((p) => p.included_people === 20));
@@ -153,6 +153,7 @@ test("every API field belongs to the module its name says", () => {
     signing: ["mySignature", "sendSigningRequest", "outsideSigning", "signingToDoCount"],
     hiring: ["jobVacancies", "applyForJobVacancy", "saveEvaluationForm", "evaluationOptions"],
     performance: ["companyValues", "improvementPlans", "rateObjective", "performanceSettings"],
+    payroll: ["payrollPeople", "payrollCalculate", "payItems", "savePayItem", "setPayrollPayItem", "adminTaxTables"],
     pay: ["payOverview", "enrolInBenefit", "recordCompensation"],
     announcements: ["unreadAnnouncements", "publishAnnouncement"],
     surveys: ["respondToSurvey", "surveyResults"],
