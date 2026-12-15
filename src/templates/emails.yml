@@ -679,3 +679,10 @@ attendanceDigest:
     {{people_html}}
     {{waiting_html}}
     {{button_html}}
+
+payRun:
+  subject: "The {{month}} pay run {{headline}}"
+  body: |
+    <p>Hi {{recipient}},</p>
+    {{message_html}}
+    {{button_html}}

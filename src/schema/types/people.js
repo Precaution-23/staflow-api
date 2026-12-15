@@ -122,6 +122,11 @@ const UserType = new GraphQLObjectType({
       description: "Someone reports to them, so they approve time off",
       resolve: async (u) => (await reportsOf(u.id)).length > 0,
     },
+    approves_pay_runs: {
+      ...nnBool,
+      description: "They give pay runs their second approval (payroll settings)",
+      resolve: async (u) => (await models.PayrollSetting.findOne())?.second_approver_id === u.id,
+    },
     profile: personal(ProfileType, async (u) => (await profileOf(u)) ?? {}),
     emergency_contacts: personal(new GraphQLList(new GraphQLNonNull(EmergencyContactType)), (u) =>
       EmergencyContact.findAll({ where: { user_id: u.id }, order: [["is_primary", "DESC"], ["createdAt", "ASC"]] }),

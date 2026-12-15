@@ -392,4 +392,5 @@ module.exports = {
   saveDetails,
   preview,
   issuesOf,
+  basicOf,
 };

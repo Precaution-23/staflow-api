@@ -88,10 +88,10 @@ const startsOn = (e) => e.effective_date || moment(e.createdAt).format("YYYY-MM-
 // Newest first
 const sortHistory = (entries) => [...entries].sort((a, b) => startsOn(b).localeCompare(startsOn(a)) || new Date(b.createdAt) - new Date(a.createdAt));
 
-// The entry in force today, and the next one dated after today
-function currentAndUpcoming(entries) {
+// The entry in force today (or on the date given), and the next one after it
+function currentAndUpcoming(entries, on = null) {
   const sorted = sortHistory(entries);
-  const now = today();
+  const now = on ?? today();
   const current = sorted.find((e) => startsOn(e) <= now) ?? null;
   const future = sorted.filter((e) => startsOn(e) > now);
   return { current, upcoming: future.length ? future[future.length - 1] : null };

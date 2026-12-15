@@ -1,8 +1,10 @@
-const { GraphQLObjectType, GraphQLInputObjectType, GraphQLNonNull, GraphQLID, GraphQLFloat, GraphQLString, GraphQLBoolean, GraphQLList } = require("graphql");
+const { GraphQLObjectType, GraphQLInputObjectType, GraphQLNonNull, GraphQLID, GraphQLInt, GraphQLFloat, GraphQLString, GraphQLBoolean, GraphQLList } = require("graphql");
 const { GraphQLJSONObject: GraphQLJSON } = require("graphql-type-json");
 const { UserType } = require("./people");
 const { CompensationType } = require("./pay");
 const payroll = require("../../helpers/payroll");
+const payRuns = require("../../helpers/payRuns");
+const { models } = require("../../../database/models");
 
 // Payroll basics: tax tables, payroll details, pay items and the calculator
 
@@ -175,7 +177,150 @@ const TaxTableInput = new GraphQLInputObjectType({
   },
 });
 
+// ---------------------------------------------------------------------------
+// Pay runs
+// ---------------------------------------------------------------------------
+
+const userById = (field) => ({ type: UserType, resolve: (r) => (r[field] ? models.User.findByPk(r[field]) : null) });
+const iso = (field) => ({ type: GraphQLString, resolve: (r) => (r[field] ? new Date(r[field]).toISOString() : null) });
+const nnInt = { type: nn(GraphQLInt) };
+
+const PayrollSettingsType = new GraphQLObjectType({
+  name: "PayrollSettings",
+  fields: () => ({
+    second_approver: { ...userById("second_approver_id"), description: "Gives every pay run its final approval, after HR's; empty: HR's approval is enough" },
+  }),
+});
+
+const PayRunItemType = new GraphQLObjectType({
+  name: "PayRunItem",
+  description: "An allowance or deduction in someone's pay for the run",
+  fields: () => ({
+    pay_item_id: { type: GraphQLID, description: "Empty for a one-off" },
+    name: nnStr,
+    kind: nnStr,
+    taxable: nnBool,
+    reduces_tax: nnBool,
+    amount_type: nnStr,
+    amount: { ...amount("amount"), description: "GHS (prorated for joiners and leavers), or a percent of basic" },
+  }),
+});
+
+const PayRunDetailsType = new GraphQLObjectType({
+  name: "PayRunDetails",
+  description: "How they're paid and their IDs, copied into the run (again when it's approved)",
+  fields: () => ({
+    name: str,
+    employee_number: str,
+    job_title: str,
+    start_date: str,
+    last_day: str,
+    ...Object.fromEntries(["payment_method", "momo_network", "momo_number", ...payroll.PROFILE_FIELDS].map((f) => [f, str])),
+  }),
+});
+
+const PayRunLineType = new GraphQLObjectType({
+  name: "PayRunLine",
+  fields: () => ({
+    id: { type: nn(GraphQLID) },
+    user: { type: nn(UserType), resolve: (l) => l.user ?? models.User.findByPk(l.user_id) },
+    included: { ...nnBool, description: "false: left out of this run" },
+    days_paid: nnInt,
+    days_in_month: nnInt,
+    monthly_basic: { type: GraphQLFloat, resolve: (l) => (l.monthly_basic == null ? null : Number(l.monthly_basic)), description: "Their monthly salary; empty when it isn't a monthly GHS salary" },
+    basic: amount("basic"),
+    pays_ssnit: nnBool,
+    items: { type: list(PayRunItemType) },
+    ...Object.fromEntries(payRuns.MONEY.map((f) => [f, amount(f)])),
+    worked_out: { ...nnBool, resolve: (l) => !!l.breakdown, description: "false: no basic salary yet, so nothing is worked out" },
+    breakdown: { type: PayBreakdownType },
+    details: { type: nn(PayRunDetailsType) },
+    issues: { type: list(GraphQLString) },
+    edited: { ...nnBool, description: "HR changed basic or items in this run" },
+    note: str,
+  }),
+});
+
+const PayRunTotalsType = new GraphQLObjectType({
+  name: "PayRunTotals",
+  description: "The run's totals, of the people paid",
+  fields: () => ({
+    people: nnInt,
+    left_out: nnInt,
+    warnings: { ...nnInt, description: "People paid with something missing (IDs, bank)" },
+    not_worked_out: { ...nnInt, description: "People paid with no basic salary yet" },
+    ...Object.fromEntries(payRuns.MONEY.map((f) => [f, amount(f)])),
+  }),
+});
+
+const PayRunEventType = new GraphQLObjectType({
+  name: "PayRunEvent",
+  fields: () => ({
+    at: nnStr,
+    name: str,
+    action: { ...nnStr, description: "started | refreshed | submitted | first_approved | approved | sent_back" },
+    note: str,
+  }),
+});
+
+const PayRunType = new GraphQLObjectType({
+  name: "PayRun",
+  description: "A month's pay: draft → review → second_approval (when the company has a second approver) → approved, then locked",
+  fields: () => ({
+    id: { type: nn(GraphQLID) },
+    period: { ...ymd("period"), description: "The month's first day" },
+    pay_date: ymd("pay_date"),
+    status: { ...nnStr, description: payRuns.STATUSES.join(" | ") },
+    paye_from: { ...nnStr, resolve: (r) => r.paye_table.effective_from, description: "When the PAYE bands used started" },
+    ssnit_from: { ...nnStr, resolve: (r) => r.ssnit_table.effective_from },
+    second_approver: userById("second_approver_id"),
+    created_by: userById("created_by"),
+    submitted_by: userById("submitted_by"),
+    submitted_at: iso("submitted_at"),
+    approved_by: { ...userById("approved_by"), description: "HR's approval" },
+    approved_at: iso("approved_at"),
+    second_approved_by: userById("second_approved_by"),
+    second_approved_at: iso("second_approved_at"),
+    history: { type: list(PayRunEventType) },
+    totals: { type: nn(PayRunTotalsType), resolve: async (r) => (await payRuns.totalsFor([r.id])).get(r.id) },
+    lines: { type: list(PayRunLineType), resolve: (r) => payRuns.lines(r.id) },
+    actions: {
+      type: list(GraphQLString),
+      description: "What you can do: edit, submit, delete, approve, send_back",
+      resolve: async (r, _, context) => payRuns.actionsFor(await context(), r),
+    },
+  }),
+});
+
+const PayRunItemInput = new GraphQLInputObjectType({
+  name: "PayRunItemInput",
+  fields: {
+    pay_item_id: { type: GraphQLID, description: "Empty for a one-off" },
+    name: str,
+    kind: { type: nn(GraphQLString), description: "allowance | deduction" },
+    taxable: { type: GraphQLBoolean },
+    reduces_tax: { type: GraphQLBoolean },
+    amount_type: str,
+    amount: { type: nn(GraphQLFloat) },
+  },
+});
+
+const PayRunLineInput = new GraphQLInputObjectType({
+  name: "PayRunLineInput",
+  description: "Only the fields sent change",
+  fields: {
+    included: { type: GraphQLBoolean },
+    basic: { type: GraphQLFloat, description: "Basic for this run, GHS" },
+    items: { type: new GraphQLList(nn(PayRunItemInput)), description: "All their items for this run" },
+    note: str,
+  },
+});
+
 module.exports = {
+  PayrollSettingsType,
+  PayRunType,
+  PayRunLineType,
+  PayRunLineInput,
   TaxTableType,
   PayItemType,
   UserPayItemType,
