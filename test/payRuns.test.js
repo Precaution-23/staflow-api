@@ -182,3 +182,50 @@ test("a second approver: HR approves first, they give the final approval or send
   // Another company sees none of it
   assert.equal(ok(await api.gql(`query { payrollRuns { id } }`, {}, other.owner.access_token)).payrollRuns.length, 0);
 });
+
+test("payslips: everyone paid sees their own and hears it's ready; HR downloads the lists for the bank, SSNIT and GRA", async () => {
+  const runs = ok(await api.gql(`query { payrollRuns { id period } }`, {}, owner())).payrollRuns;
+  const nov = runs.find((r) => r.period === "2026-11-01");
+
+  // Kofi was paid in November and December
+  assert.match((await waitForEmail(acme.staff[0].user.email, "payslipReady")).subject, /Your payslip for (November|December) 2026 is ready/);
+  const S = `id period pay_date net gross days_paid breakdown { paye net lines { name } } details { name account_number }`;
+  const mine = ok(await api.gql(`query { myPayslips { ${S} } }`, {}, as(0))).myPayslips;
+  assert.deepEqual(mine.map((p) => p.period), ["2026-12-01", "2026-11-01"]);
+  assert.equal(mine[1].net, 4339.25);
+  const pdf = ok(await api.gql(`query ($id: ID!) { payslipPdf(id: $id) { filename content } }`, { id: mine[1].id }, as(0))).payslipPdf;
+  assert.equal(pdf.filename, "Payslip November 2026 - Kofi Mensah.pdf");
+  assert.equal(Buffer.from(pdf.content, "base64").subarray(0, 5).toString(), "%PDF-");
+
+  // Others can't see it; Yaw, left out in November, has none
+  assert.match(err(await api.gql(`query ($id: ID!) { payslip(id: $id) { id } }`, { id: mine[1].id }, as(1))), /not found/);
+  assert.equal(ok(await api.gql(`query ($id: ID!) { payslip(id: $id) { id } }`, { id: mine[1].id }, owner())).payslip.id, mine[1].id);
+  assert.equal(ok(await api.gql(`query { myPayslips { id } }`, {}, as(2))).myPayslips.length, 0);
+
+  // The lists
+  const list = (id, kind, token = owner()) => api.gql(`query ($id: ID!, $k: String!) { payrollRunSchedule(id: $id, kind: $k) { title filename header rows missing } }`, { id, k: kind }, token);
+  assert.match(err(await list(nov.id, "bank", as(0))), /permission/);
+  const bank = ok(await list(nov.id, "bank")).payrollRunSchedule;
+  assert.equal(bank.filename, "Bank transfers November 2026.csv");
+  assert.deepEqual(bank.rows.map((r) => r[0]), ["Ama Owusu", "Efua Asante", "Kofi Mensah", "Total"]);
+  assert.deepEqual(bank.rows[2].slice(5), ["1234567890", "4339.25", "Salary Nov 2026"]);
+  assert.equal(bank.rows.at(-1)[6], (3939.25 + 2659.27 + 4339.25).toFixed(2));
+  assert.equal(bank.missing, 2, "Ama and Efua have no bank account");
+
+  const ssnit = ok(await list(nov.id, "ssnit")).payrollRunSchedule;
+  assert.equal(ssnit.header[5], "Employee 5.5%");
+  assert.deepEqual(ssnit.rows.find((r) => r[0] === "Kofi Mensah").slice(4), ["5000.00", "275.00", "650.00", "925.00", "675.00", "250.00"]);
+
+  const paye = ok(await list(nov.id, "paye")).payrollRunSchedule;
+  assert.equal(paye.rows.at(-1).at(-1), "1947.23");
+  assert.equal(paye.rows.find((r) => r[0] === "Kofi Mensah")[1], "", "no TIN or Ghana Card on the run");
+  assert.match(err(await list(nov.id, "payslips")), /Choose one of/);
+
+  const all = ok(await api.gql(`query ($id: ID!) { payrollRunPayslipsPdf(id: $id) { filename content } }`, { id: nov.id }, owner())).payrollRunPayslipsPdf;
+  assert.equal(all.filename, "Payslips November 2026.pdf");
+
+  // Not before it's approved
+  const jan = ok(await start("2027-01")).startPayrollRun;
+  assert.match(err(await list(jan.id, "bank")), /once the pay run is approved/);
+  assert.match(err(await api.gql(`query ($id: ID!) { payslip(id: $id) { id } }`, { id: jan.lines[0].id }, owner())), /not found/);
+});

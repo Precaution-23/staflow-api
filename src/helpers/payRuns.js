@@ -15,6 +15,8 @@
 // remove, one-offs), leave someone out, add a note. Refresh rebuilds lines
 // from people's current details.
 //
+// Approval makes everyone's payslip (helpers/payslips.js).
+//
 // Then: draft → review (sent by HR) → approved by HR. If the company names a
 // second approver (payroll settings), HR's approval sends it to them and
 // theirs approves it. Approved runs are locked. In review either approver
@@ -508,6 +510,8 @@ async function notifySecond(ctx, r) {
 }
 
 async function notifyApproved(ctx, r) {
+  // Everyone paid hears their payslip is ready
+  await require("./payslips").notifyReady(ctx.company, r);
   for (const id of new Set([r.submitted_by, r.approved_by])) {
     if (!id || id === ctx.user.id) continue;
     const to = await User.findByPk(id);

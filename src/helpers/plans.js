@@ -99,7 +99,7 @@ const FIELD_RULES = [
   ["signing", /signing|signature/i],
   ["hiring", /jobvacanc|jobapplication|evaluationform|evaluationoption/i],
   ["performance", /performance|improvementplan|objective|companyvalues/i],
-  ["payroll", /payroll|payitem|taxtable/i],
+  ["payroll", /payroll|payitem|taxtable|payslip/i],
   ["pay", /compensation|benefit|payoverview/i],
   ["announcements", /announcement/i],
   ["surveys", /survey/i],

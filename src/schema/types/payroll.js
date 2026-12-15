@@ -184,6 +184,7 @@ const TaxTableInput = new GraphQLInputObjectType({
 const userById = (field) => ({ type: UserType, resolve: (r) => (r[field] ? models.User.findByPk(r[field]) : null) });
 const iso = (field) => ({ type: GraphQLString, resolve: (r) => (r[field] ? new Date(r[field]).toISOString() : null) });
 const nnInt = { type: nn(GraphQLInt) };
+const ymdOf = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : `${d}`.slice(0, 10));
 
 const PayrollSettingsType = new GraphQLObjectType({
   name: "PayrollSettings",
@@ -316,7 +317,51 @@ const PayRunLineInput = new GraphQLInputObjectType({
   },
 });
 
+// ---------------------------------------------------------------------------
+// Payslips and schedules
+// ---------------------------------------------------------------------------
+
+const PayslipType = new GraphQLObjectType({
+  name: "Payslip",
+  description: "Someone's pay in an approved pay run",
+  fields: () => ({
+    id: { type: nn(GraphQLID) },
+    period: { ...nnStr, resolve: (l) => ymdOf(l.run.period), description: "The month's first day" },
+    pay_date: { ...nnStr, resolve: (l) => ymdOf(l.run.pay_date) },
+    pay_run_id: { type: nn(GraphQLID) },
+    user: { type: nn(UserType), resolve: (l) => l.user ?? models.User.findByPk(l.user_id) },
+    days_paid: nnInt,
+    days_in_month: nnInt,
+    gross: amount("gross"),
+    net: amount("net"),
+    paye: amount("paye"),
+    employee_ssnit: amount("employee_ssnit"),
+    breakdown: { type: nn(PayBreakdownType) },
+    details: { type: nn(PayRunDetailsType) },
+  }),
+});
+
+const FileDownloadType = new GraphQLObjectType({
+  name: "FileDownload",
+  fields: () => ({ filename: nnStr, content: { ...nnStr, description: "base64" } }),
+});
+
+const PayrollScheduleType = new GraphQLObjectType({
+  name: "PayrollSchedule",
+  description: "A list made from an approved pay run, as rows for a CSV; the last row is the total",
+  fields: () => ({
+    title: nnStr,
+    filename: nnStr,
+    header: { type: list(GraphQLString) },
+    rows: { type: nn(new GraphQLList(list(GraphQLString))) },
+    missing: { ...nnInt, description: "Rows missing a detail the bank, SSNIT or GRA needs" },
+  }),
+});
+
 module.exports = {
+  PayslipType,
+  FileDownloadType,
+  PayrollScheduleType,
   PayrollSettingsType,
   PayRunType,
   PayRunLineType,

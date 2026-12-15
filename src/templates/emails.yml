@@ -686,3 +686,11 @@ payRun:
     <p>Hi {{recipient}},</p>
     {{message_html}}
     {{button_html}}
+
+payslipReady:
+  subject: "Your payslip for {{month}} is ready"
+  body: |
+    <p>Hi {{recipient}},</p>
+    <p>Your payslip for {{month}} is ready in StaFlow. You'll be paid on {{pay_date}}.</p>
+    <p>You can see it and download it as a PDF.</p>
+    {{button_html}}
