@@ -5,6 +5,7 @@ const { sendQuietly, webUrl, signInUrl } = require("./email");
 // company. alsoTo: another address to send the same link to (a new hire's
 // personal email, when their work email isn't working yet).
 async function sendInvite(user, company, inviter, { alsoTo = null } = {}) {
+  if (!user.email) throw new Error(`Add an email for ${user.first_name} first`);
   await auth.retireTokens(user.id, ["invite"]);
   const token = await auth.issueToken(user, "invite", { createdBy: inviter.id });
   const welcome = company.welcome_message
@@ -25,4 +26,8 @@ async function sendInvite(user, company, inviter, { alsoTo = null } = {}) {
   return token;
 }
 
-module.exports = { sendInvite };
+// Who a sign-in link is for: people invited who haven't joined, and staff
+// HR added (imported) who haven't set up a sign-in yet
+const awaitsSignIn = (user) => user.status === "invited" || (user.status === "active" && user.signs_in === false);
+
+module.exports = { sendInvite, awaitsSignIn };

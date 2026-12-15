@@ -1,6 +1,7 @@
 const { InvitationType } = require("../../types/company");
 const { GraphQLNonNull, GraphQLString } = require("graphql");
 const { withToken } = require("../../../helpers/auth");
+const { awaitsSignIn } = require("../../../helpers/invites");
 const { models } = require("../../../../database/models");
 
 module.exports = {
@@ -21,7 +22,7 @@ module.exports = {
         first_name: user.first_name,
         last_name: user.last_name,
         inviter_name: inviter?.fullName() ?? null,
-        expired: !row.isLive() || user.status !== "invited",
+        expired: !row.isLive() || !awaitsSignIn(user),
         company,
       };
     }),

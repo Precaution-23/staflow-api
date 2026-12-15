@@ -67,8 +67,10 @@ const button = (company, label, url) =>
  * vars: the template's variables; `button: { label, url }` adds the button;
  * `attachments: [{ filename, content, contentType }]` attaches files;
  * `reply_to` sends replies there instead of the company's reply-to.
+ * No address (staff without an email): nothing is sent.
  */
 async function sendEmail(company, to, key, vars = {}) {
+  if (!to) return null;
   const t = loadTemplates();
   const template = t[key];
   if (!template) throw new Error(`No email template "${key}"`);

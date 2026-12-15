@@ -403,6 +403,7 @@ async function checkSigners(request, input) {
     const u = users.get(Number(p.userId));
     if (!u) throw fail("signers", `Someone chosen for ${role.label} wasn't found`);
     if (u.status !== "active") throw fail("signers", `${u.fullName()} can't sign in yet, so can't fill in ${role.label}. Add them by email as someone outside the company instead.`);
+    if (u.signs_in === false) throw fail("signers", `${u.fullName()} can't sign in yet, so can't fill in ${role.label}. Email them a sign-in link from their profile first.`);
     return { ...base, user_id: u.id, name: u.fullName(), email: u.email, outside: false };
   };
 
@@ -808,7 +809,7 @@ async function reassignSigner(ctx, request, signer, to = {}) {
   } else {
     const user = blank(to.user_id) ? null : await User.findByPk(to.user_id);
     if (!user) throw fail("user_id", "Choose someone");
-    if (user.status !== "active") throw fail("user_id", `${user.fullName()} can't sign in yet`);
+    if (user.status !== "active" || user.signs_in === false) throw fail("user_id", `${user.fullName()} can't sign in yet`);
     if (user.id === signer.user_id) throw fail("user_id", `${user.fullName()} already fills in this part`);
     const clash = others.find((o) => Number(o.user_id) === Number(user.id));
     if (clash) throw fail("user_id", `${user.fullName()} already fills in ${clash.role_label}`);

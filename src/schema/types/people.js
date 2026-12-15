@@ -75,12 +75,17 @@ const UserType = new GraphQLObjectType({
   name: "User",
   fields: () => ({
     id: nnId,
-    email: nnStr,
+    email: { ...str, description: "Empty for staff without an email, who can't sign in" },
     first_name: nnStr,
     last_name: nnStr,
     full_name: { ...nnStr, resolve: (u) => u.fullName() },
     initials: { ...nnStr, resolve: (u) => `${u.first_name[0] ?? ""}${u.last_name[0] ?? ""}`.toUpperCase() },
     status: nnStr,
+    signs_in: {
+      ...nnBool,
+      description: "false for staff HR added (imported) who haven't set up a sign-in: active staff who can't sign in yet",
+      resolve: (u) => u.signs_in !== false,
+    },
     is_owner: { ...nnBool, resolve: (u) => !!u.is_owner },
     roles: {
       type: list(require("./roles").RoleType),

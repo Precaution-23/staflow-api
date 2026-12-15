@@ -2,6 +2,7 @@ const { GraphQLNonNull, GraphQLString } = require("graphql");
 const { AuthPayloadType } = require("../../types/company");
 const auth = require("../../../helpers/auth");
 const RequestError = require("../../../utils/RequestError");
+const { awaitsSignIn } = require("../../../helpers/invites");
 const { models } = require("../../../../database/models");
 
 module.exports = {
@@ -19,7 +20,7 @@ module.exports = {
         throw new Error("This invitation has expired or was already used. Ask HR to send a new one.");
       }
       const user = await models.User.findByPk(row.user_id);
-      if (!user || user.status !== "invited") throw new Error("This invitation was already used. Sign in instead.");
+      if (!user || !awaitsSignIn(user)) throw new Error("This invitation was already used. Sign in instead.");
       const company = await models.Company.findByPk(user.company_id);
       const errors = auth.passwordErrors(args.password, {
         email: user.email,
@@ -33,6 +34,7 @@ module.exports = {
         last_name: name(args.last_name, user.last_name),
         password_hash: await auth.hashPassword(args.password),
         status: "active",
+        signs_in: true,
         email_verified_at: new Date(),
         last_login_at: new Date(),
       });

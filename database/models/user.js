@@ -48,11 +48,11 @@ module.exports = (sequelize, DataTypes) => {
   User.init(
     {
       company_id: { type: DataTypes.INTEGER, allowNull: false },
+      // Empty for staff without an email: they can't sign in
       email: {
         type: DataTypes.STRING(254),
-        allowNull: false,
         set(v) {
-          this.setDataValue("email", `${v ?? ""}`.trim().toLowerCase());
+          this.setDataValue("email", `${v ?? ""}`.trim().toLowerCase() || null);
         },
       },
       password_hash: DataTypes.STRING(100),
@@ -62,6 +62,9 @@ module.exports = (sequelize, DataTypes) => {
       status: { type: DataTypes.ENUM("invited", "active", "disabled"), defaultValue: "invited" },
       // The one owner: can always do everything (see helpers/permissions.js)
       is_owner: { type: DataTypes.BOOLEAN, defaultValue: false },
+      // false for staff HR added who haven't set up a sign-in (imported):
+      // active staff, but attendance doesn't track them
+      signs_in: { type: DataTypes.BOOLEAN, defaultValue: true },
       employee_number: DataTypes.STRING(30),
       email_verified_at: DataTypes.DATE,
       last_login_at: DataTypes.DATE,

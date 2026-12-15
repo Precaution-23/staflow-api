@@ -14,7 +14,7 @@ module.exports = {
   args: {
     search: { type: GraphQLString, description: "Name, email, employee number or job title" },
     department_id: { type: GraphQLID, description: "Includes the departments under it" },
-    status: { type: GraphQLString, description: "For people who manage people: active, invited or disabled; leave out for active and invited" },
+    status: { type: GraphQLString, description: "For people who manage people: active, invited, disabled or no_sign_in (active staff who can't sign in yet); leave out for active and invited" },
     role_id: { type: GraphQLID, description: "People with this role; \"owner\" for the owner, \"none\" for people with no role" },
     limit: { type: GraphQLInt, defaultValue: 50 },
     offset: { type: GraphQLInt, defaultValue: 0 },
@@ -23,6 +23,7 @@ module.exports = {
     const ctx = await context();
     const where = {};
     if (!seesEveryone(ctx)) where.status = "active";
+    else if (args.status === "no_sign_in") Object.assign(where, { status: "active", signs_in: false });
     else where.status = args.status ? args.status : ["active", "invited"];
 
 

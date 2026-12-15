@@ -82,7 +82,8 @@ async function peopleFor(ctx, departmentId = null) {
   }
   if (ids && !ids.length) return [];
   return User.findAll({
-    where: { status: "active", ...(ids ? { id: ids } : {}) },
+    // Staff added without a sign-in can't clock in, so aren't tracked
+    where: { status: "active", signs_in: true, ...(ids ? { id: ids } : {}) },
     order: [["first_name", "ASC"], ["last_name", "ASC"]],
   });
 }
@@ -430,7 +431,7 @@ async function morningDigest(company, today) {
   const day = await lastWorkingDay(today);
   if (!day) return { day: null, emails: 0 };
 
-  const users = await User.findAll({ where: { status: "active" }, order: [["first_name", "ASC"], ["last_name", "ASC"]] });
+  const users = await User.findAll({ where: { status: "active", signs_in: true }, order: [["first_name", "ASC"], ["last_name", "ASC"]] });
   const { byUser } = await cells(users, company, { from: day, to: day }, new Date(`${today}T00:00:00Z`));
   const lines = new Map();
   for (const u of users) {

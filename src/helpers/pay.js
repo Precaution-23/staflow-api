@@ -282,4 +282,5 @@ module.exports = {
   covering,
   overview,
   startsOn,
+  cleanEntry,
 };
