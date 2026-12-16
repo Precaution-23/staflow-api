@@ -348,13 +348,15 @@ const FileDownloadType = new GraphQLObjectType({
 
 const PayrollScheduleType = new GraphQLObjectType({
   name: "PayrollSchedule",
-  description: "A list made from an approved pay run, as rows for a CSV; the last row is the total",
+  description: "A list made from an approved pay run, as rows for a CSV or an Excel sheet; a CSV's last row is the total",
   fields: () => ({
     title: nnStr,
     filename: nnStr,
     header: { type: list(GraphQLString) },
     rows: { type: nn(new GraphQLList(list(GraphQLString))) },
     missing: { ...nnInt, description: "Rows missing a detail the bank, SSNIT or GRA needs" },
+    sheet: { type: GraphQLString, description: "For an Excel list (the filename ends .xlsx): the sheet's name" },
+    money_columns: { type: new GraphQLList(GraphQLInt), description: "For an Excel list: the columns (from 0) holding amounts" },
   }),
 });
 

@@ -10,6 +10,8 @@
 //   mobile_money  net pay per mobile money number
 //   cash          who's paid in cash
 //   ssnit         contributions per person, with Tier 1 and Tier 2
+//   tier1, tier2  the files for SSNIT and the Tier 2 trustee, as Excel sheets
+//                 laid out like their upload templates
 //   paye          the monthly PAYE figures GRA asks for
 // The figures and bank details are those copied into the run when it was
 // approved.
@@ -22,7 +24,7 @@ const payRuns = require("./payRuns");
 
 const { PayRun, PayRunLine, User } = models;
 
-const SCHEDULES = ["bank", "mobile_money", "cash", "ssnit", "paye"];
+const SCHEDULES = ["bank", "mobile_money", "cash", "ssnit", "tier1", "tier2", "paye"];
 
 const money = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const ymd = (d) => (!d ? null : d instanceof Date ? d.toISOString().slice(0, 10) : `${d}`.slice(0, 10));
@@ -286,6 +288,8 @@ async function linePdf(ctx, id) {
 /**
  * One of a run's schedules: { title, filename, header, rows, missing }.
  * missing: how many rows lack a detail the bank, SSNIT or GRA needs.
+ * The Excel ones (tier1, tier2) also give sheet and money_columns, and
+ * have no total row, as the upload templates don't.
  */
 async function schedule(ctx, runId, kind) {
   if (!SCHEDULES.includes(kind)) throw new Error(`Choose one of: ${SCHEDULES.join(", ")}`);
@@ -354,6 +358,37 @@ async function schedule(ctx, runId, kind) {
         `Tier 2 (${r.tier2_rate}%) to trustee`,
       ],
       rows,
+      missing,
+    };
+  }
+  if (kind === "tier1" || kind === "tier2") {
+    const ls = lines.filter((l) => l.breakdown?.ssnit_base > 0);
+    // Names as they were at approval; runs approved before these were kept
+    // fall back to the person's names now
+    const first = (l) => l.details?.first_name ?? l.user.first_name ?? "";
+    const last = (l) => l.details?.last_name ?? l.user.last_name ?? "";
+    if (kind === "tier1") {
+      const rows = ls.map((l) => {
+        need(l.details?.social_security_number);
+        return [l.details?.social_security_number ?? "", last(l), first(l), amount(l.breakdown.ssnit_base), amount(l.breakdown.tier1)];
+      });
+      // Option Code, the template's first column, is left out for now
+      const header = ["SS Number", "Surname", "First Name", "Submitted Salary", `Tier 1 Contribution (${run.ssnit_table.data.tier1_rate}%)`];
+      return { title: "SSNIT Tier 1", filename: `SSNIT Tier 1 ${month}.xlsx`, sheet: "Worksheet", header, rows, money_columns: [3, 4], missing };
+    }
+    const rate = run.ssnit_table.data.tier2_rate;
+    const rows = ls.map((l, i) => {
+      need(l.details?.national_id_number);
+      // Basic Salary is what the 5% is worked out on: basic pay up to the SSNIT ceiling
+      return [`${i + 1}`, l.details?.national_id_number ?? "", last(l), first(l), "", amount(l.breakdown.ssnit_base), amount(l.breakdown.tier2)];
+    });
+    return {
+      title: "Tier 2",
+      filename: `Tier 2 ${month}.xlsx`,
+      sheet: "Member Contribution Data Sheet",
+      header: ["#", "Ghana Card No.", "Last Name", "First Name", "Other Names", "Basic Salary", `Tier 2 Contribution (${rate}%)`],
+      rows,
+      money_columns: [5, 6],
       missing,
     };
   }

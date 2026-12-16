@@ -216,6 +216,24 @@ test("payslips: everyone paid sees their own and hears it's ready; HR downloads 
   assert.equal(ssnit.header[5], "Employee 5.5%");
   assert.deepEqual(ssnit.rows.find((r) => r[0] === "Kofi Mensah").slice(4), ["5000.00", "275.00", "650.00", "925.00", "675.00", "250.00"]);
 
+  // The SSNIT and Tier 2 files, laid out like their Excel templates
+  const xl = (id, kind) =>
+    api.gql(`query ($id: ID!, $k: String!) { payrollRunSchedule(id: $id, kind: $k) { filename sheet header rows money_columns missing } }`, { id, k: kind }, owner());
+  const tier1 = ok(await xl(nov.id, "tier1")).payrollRunSchedule;
+  assert.equal(tier1.filename, "SSNIT Tier 1 November 2026.xlsx");
+  assert.equal(tier1.sheet, "Worksheet");
+  assert.deepEqual(tier1.header, ["SS Number", "Surname", "First Name", "Submitted Salary", "Tier 1 Contribution (13.5%)"]);
+  assert.deepEqual(tier1.rows.find((r) => r[2] === "Kofi").slice(1), ["Mensah", "Kofi", "5000.00", "675.00"]);
+  assert.equal(tier1.rows.length, ssnit.rows.length - 1, "everyone on the SSNIT list, no total row");
+  assert.deepEqual(tier1.money_columns, [3, 4]);
+  const tier2 = ok(await xl(nov.id, "tier2")).payrollRunSchedule;
+  assert.equal(tier2.filename, "Tier 2 November 2026.xlsx");
+  assert.equal(tier2.sheet, "Member Contribution Data Sheet");
+  assert.deepEqual(tier2.header, ["#", "Ghana Card No.", "Last Name", "First Name", "Other Names", "Basic Salary", "Tier 2 Contribution (5%)"]);
+  assert.deepEqual(tier2.rows.map((r) => r[0]), tier2.rows.map((_, i) => `${i + 1}`));
+  assert.deepEqual(tier2.rows.find((r) => r[3] === "Kofi").slice(2), ["Mensah", "Kofi", "", "5000.00", "250.00"]);
+  assert.equal(ok(await list(nov.id, "bank")).payrollRunSchedule.filename.endsWith(".csv"), true);
+
   const paye = ok(await list(nov.id, "paye")).payrollRunSchedule;
   assert.equal(paye.rows.at(-1).at(-1), "1947.23");
   assert.equal(paye.rows.find((r) => r[0] === "Kofi Mensah")[1], "", "no TIN or Ghana Card on the run");

@@ -150,6 +150,8 @@ async function payees(month, { userId = null } = {}) {
 function detailsSnapshot(p) {
   const out = {
     name: p.user.fullName(),
+    first_name: p.user.first_name,
+    last_name: p.user.last_name,
     employee_number: p.user.employee_number ?? null,
     job_title: p.profile?.job_title ?? null,
     start_date: p.start_date,
