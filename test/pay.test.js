@@ -115,6 +115,19 @@ test("benefits: a catalogue, enrolments with coverage dates, archived benefits c
   const future = ok(await enrol({ user_id: idOf(1), benefit_id: pension.id, coverage_start: day(10) })).enrolInBenefit;
   assert.equal(future.covering, false);
 
+  // Several people at once, all or none
+  const gym = ok(await save({ name: "Gym membership", category: "other" })).saveBenefit;
+  const enrolMany = (ids, input, token = owner()) =>
+    api.gql(`mutation ($b: ID!, $u: [ID!]!, $i: UserBenefitInput) { enrolPeopleInBenefit(benefit_id: $b, user_ids: $u, input: $i) { user { id } coverage_start } }`, { b: gym.id, u: ids, i: input }, token);
+  assert.match(err(await enrolMany([idOf(0)], {}, as(1))), /permission|can't|not allowed/i);
+  assert.match(err(await enrolMany([], {})), /at least one/);
+  const many = ok(await enrolMany([idOf(0), idOf(2)], { coverage_start: day(-1) })).enrolPeopleInBenefit;
+  assert.deepEqual(many.map((e) => e.user.id).sort(), [idOf(0), idOf(2)].sort());
+  assert.ok(many.every((e) => e.coverage_start === day(-1)));
+  assert.match(err(await enrolMany([idOf(1), idOf(2)], {})), /already has Gym membership/);
+  const gymNow = ok(await api.gql(`{ benefits { name enrolled_count } }`, {}, owner())).benefits.find((b) => b.name === "Gym membership");
+  assert.equal(gymNow.enrolled_count, 2, "nobody was added when one was already in");
+
   const mine = ok(await api.gql(`{ userBenefits { benefit { name } reference } }`, {}, as(1))).userBenefits;
   assert.deepEqual(mine.map((b) => b.benefit.name).sort(), ["Health insurance", "Tier 2 pension"]);
   assert.match(err(await api.gql(`query ($u: ID) { userBenefits(user_id: $u) { id } }`, { u: idOf(1) }, as(2))), /only see your own/);
@@ -124,6 +137,6 @@ test("benefits: a catalogue, enrolments with coverage dates, archived benefits c
 
   ok(await save({ active: false }, pension.id));
   assert.match(err(await enrol({ user_id: idOf(2), benefit_id: pension.id })), /archived/);
-  assert.equal(ok(await api.gql(`{ benefits { id } }`, {}, as(1))).benefits.length, 1);
+  assert.deepEqual(ok(await api.gql(`{ benefits { name } }`, {}, as(1))).benefits.map((b) => b.name).sort(), ["Gym membership", "Health insurance"]);
   assert.equal(ok(await api.gql(`mutation ($id: ID!) { removeUserBenefit(id: $id) }`, { id: future.id }, owner())).removeUserBenefit, true);
 });

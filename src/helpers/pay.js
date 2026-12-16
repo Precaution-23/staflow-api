@@ -232,6 +232,32 @@ async function enrol(input) {
   return UserBenefit.create({ ...cleanEnrolment(input), user_id: user.id, benefit_id: benefit.id });
 }
 
+/**
+ * Enrols several people in one benefit with the same details (coverage
+ * dates, notes), all or none: anyone already in it, or not found, stops
+ * the lot and is named. Returns the new enrolments.
+ */
+async function enrolMany(benefitId, userIds, input = {}) {
+  const ids = [...new Set((userIds ?? []).map(String))];
+  if (!ids.length) throw fail("user_ids", "Choose at least one person");
+  const benefit = blank(benefitId) ? null : await Benefit.findByPk(benefitId);
+  if (!benefit) throw fail("benefit_id", "Choose a benefit");
+  if (!benefit.active) throw fail("benefit_id", `${benefit.name} is archived`);
+  const users = await User.findAll({ where: { id: ids } });
+  if (users.length !== ids.length) throw fail("user_ids", "Choose people from the list");
+  const already = await UserBenefit.findAll({ where: { benefit_id: benefit.id, user_id: ids } });
+  if (already.length) {
+    const names = users.filter((u) => already.some((a) => a.user_id === u.id)).map((u) => u.fullName());
+    throw fail("user_ids", `${names.join(", ")} already ${names.length === 1 ? "has" : "have"} ${benefit.name}`);
+  }
+  const details = cleanEnrolment(input);
+  return sequelize.transaction(async (transaction) => {
+    const out = [];
+    for (const u of users) out.push(await UserBenefit.create({ ...details, user_id: u.id, benefit_id: benefit.id }, { transaction }));
+    return out;
+  });
+}
+
 // Is an enrolment covering someone today?
 const covering = (ub, on = today()) => (!ub.coverage_start || ub.coverage_start <= on) && (!ub.coverage_end || ub.coverage_end >= on);
 
@@ -278,6 +304,7 @@ module.exports = {
   saveField,
   saveBenefit,
   enrol,
+  enrolMany,
   cleanEnrolment,
   covering,
   overview,
