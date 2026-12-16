@@ -694,3 +694,30 @@ payslipReady:
     <p>Your payslip for {{month}} is ready in StaFlow. You'll be paid on {{pay_date}}.</p>
     <p>You can see it and download it as a PDF.</p>
     {{button_html}}
+
+# To the StaFlow team: a request from the help button (Reply goes to the person)
+supportRequest:
+  subject: "[{{reference}}] {{kind}} from {{company}}: {{subject}}"
+  body: |
+    <p><strong>{{subject}}</strong></p>
+    {{details_html}}
+    <p>Reply to this email to answer them. Change its status in the admin portal and they'll hear by email.</p>
+    {{button_html}}
+
+# To whoever sent a support request
+supportReceived:
+  subject: "We've got your request {{reference}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Thanks for getting in touch. Your request <strong>{{reference}}: {{subject}}</strong> has reached the StaFlow team.</p>
+    <p>We'll email you each time it moves along. If you think of anything else, just reply to this email.</p>
+    {{button_html}}
+
+# To whoever sent a support request, when the StaFlow team changes its status
+supportStatus:
+  subject: "{{reference}} is now: {{status}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>Your request <strong>{{reference}}: {{subject}}</strong> is now <strong>{{status}}</strong>.</p>
+    {{status_text_html}}
+    {{button_html}}

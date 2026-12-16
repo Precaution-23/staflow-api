@@ -144,6 +144,16 @@ const UPLOAD_RULES = {
     types: DOCUMENTS,
     maxMb: 3,
   },
+  // Screenshots and files sent with a support request (helpers/support.js),
+  // through the API as base64. Only whoever sent it, their company's
+  // owner or HR, and the StaFlow team see them (that helper decides).
+  support: {
+    bucket: "private",
+    owner: "company",
+    who: "support",
+    types: [...IMAGES, "application/pdf"],
+    maxMb: 5,
+  },
   // A time off request's supporting document (a sick note). Who can open
   // it follows the request (helpers/timeOff.js), not this rule.
   time_off: {
