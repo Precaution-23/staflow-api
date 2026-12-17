@@ -106,7 +106,11 @@ async function signUpCompany(api, vars, fields) {
   const res = await api.gql(SIGN_UP, vars);
   if (res.errors) throw new Error(JSON.stringify(res.errors));
   const token = await emailToken(vars.e, "finishSignUp");
-  const done = await api.gql(`mutation ($t: String!) { finishSignUp(token: $t) { ${fields} } }`, { t: token });
+  // The tests sign up the same names many times: once the name's own
+  // addresses are taken, pick one (as the finish page asks people to)
+  const where = await api.gql(`query ($t: String!) { signUpAddress(token: $t) { address } }`, { t: token });
+  const address = where.data?.signUpAddress?.address ? null : `test-${unique()}`;
+  const done = await api.gql(`mutation ($t: String!, $a: String) { finishSignUp(token: $t, address: $a) { ${fields} } }`, { t: token, a: address });
   if (done.errors) throw new Error(JSON.stringify(done.errors));
   return done.data.finishSignUp;
 }

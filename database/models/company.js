@@ -26,6 +26,12 @@ module.exports = (sequelize, DataTypes) => {
       // An upgrade or change the company asked the StaFlow team for
       requested_plan: DataTypes.STRING(20),
       plan_requested_at: DataTypes.DATE,
+      // An address change the owner asked for, until the StaFlow team decides
+      requested_slug: DataTypes.STRING(50),
+      slug_requested_at: DataTypes.DATE,
+      slug_request_reason: DataTypes.STRING(300),
+      slug_requested_by: DataTypes.STRING(300),
+      slug_requested_by_user_id: DataTypes.INTEGER,
       setup_completed_at: DataTypes.DATE,
       country: { type: DataTypes.STRING(2), defaultValue: "GH" },
       timezone: { type: DataTypes.STRING(60), defaultValue: "Africa/Accra" },

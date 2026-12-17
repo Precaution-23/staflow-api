@@ -596,6 +596,38 @@ planDecision:
     {{approved_html}}{{declined_html}}{{note_html}}
     {{button_html}}
 
+# To the StaFlow team when a company asks for a new address
+addressRequest:
+  subject: "{{company_name}} asked to move to {{wanted}}"
+  body: |
+    <p><strong>{{company_name}}</strong> asked to change its address.</p>
+    <p>Now: {{current}}<br />
+    Wants: <strong>{{wanted}}</strong><br />
+    Asked by: {{requester}}</p>
+    {{reason_html}}
+    <p>Change it or decline it in the admin portal. The old address will keep forwarding.</p>
+    {{button_html}}
+
+# To the owner and whoever asked, once the company's address has changed
+addressChanged:
+  subject: "{{company_name}} is now at {{new_address}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{company_name}}'s StaFlow address is now <strong>{{new_address}}</strong>.</p>
+    <p>The old address, {{old_address}}, keeps working and takes everyone to the new one, so old links and bookmarks still work. It's a good time to tell your team the new address.</p>
+    {{note_html}}
+    {{button_html}}
+
+# To the owner and whoever asked, when the StaFlow team won't make the change
+addressDeclined:
+  subject: "Your request to move to {{wanted}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>You asked to change {{company_name}}'s address to <strong>{{wanted}}</strong>. We haven't made this change, and your address stays {{current}}.</p>
+    {{note_html}}
+    <p>Reply to this email if you'd like to talk it through.</p>
+    {{button_html}}
+
 # To a company's owner (or whoever the StaFlow team picks) with a StaFlow
 # invoice attached as a PDF
 invoice:

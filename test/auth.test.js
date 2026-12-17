@@ -4,7 +4,7 @@ const { resetDb, unique, startServer, waitForEmail, SIGN_UP, emailToken, signUpC
 const { sequelize, models } = require("../database/models");
 const tenancy = require("../src/utils/tenancy");
 const auth = require("../src/helpers/auth");
-const { outbox } = require("../src/helpers/email");
+const { outbox, companyUrl } = require("../src/helpers/email");
 
 let api;
 
@@ -37,7 +37,7 @@ after(async () => {
   await sequelize.close();
 });
 
-test("sign-up emails a link; the link makes the company and owner, with a free slug and the email confirmed", async () => {
+test("sign-up emails a link; the link makes the company and owner, with a free address and the email confirmed", async () => {
   const email = `owner-${unique()}@example.com`;
   const asked = await api.gql(SIGN_UP, { c: "Acme Ghana Ltd", f: "Ama", l: "Owusu", e: email, p: "Correct-Horse-7" });
   assert.equal(asked.data.signUp, true);
@@ -52,9 +52,10 @@ test("sign-up emails a link; the link makes the company and owner, with a free s
   assert.equal(one.user.is_owner, true);
   assert.deepEqual(one.user.roles, []);
   assert.equal(one.user.email_verified, true);
-  assert.equal(one.company.slug, "acme-ghana-ltd");
+  // The first word of the name; then the first two (test/addresses.test.js)
+  assert.equal(one.company.slug, "acme");
   const two = await signUp();
-  assert.equal(two.company.slug, "acme-ghana-ltd-2");
+  assert.equal(two.company.slug, "acme-ghana");
 
   const me = await api.gql(ME, {}, one.access_token);
   assert.equal(me.data.me.email, email);
@@ -72,7 +73,7 @@ test("sign-up answers the same for an email that has an account, and tells that 
 
   const told = await waitForEmail(existing.email, "accountExists");
   assert.match(told.subject, /already have a StaFlow account/);
-  assert.match(told.vars.button.url, new RegExp(`/${existing.company.slug}/login`));
+  assert.equal(told.vars.button.url, companyUrl(existing.company, `/login?email=${encodeURIComponent(existing.email)}`));
   assert.match(told.vars.reset_url, /forgot-password/);
   assert.equal(await PendingSignup.count({ where: { email: existing.email, used_at: null } }), 0);
 
@@ -279,23 +280,7 @@ test("a company's sign-in page shows its branding by slug", async () => {
   assert.equal((await api.gql(`{ publicCompany(slug: "nobody-here") { name } }`)).data.publicCompany, null);
 });
 
-test("an old sign-in link still finds the company, stays its own, and can be taken back", async () => {
-  const a = await signUp({ c: "Old Link Co" });
-  const b = await signUp({ c: "Other Co" });
-  const old = a.company.slug;
-  const setSlug = (slug, s) => api.gql(`mutation { updateCompany(input: { slug: "${slug}" }) { slug } }`, {}, s.access_token);
-  const find = async (slug) => (await api.gql(`{ publicCompany(slug: "${slug}") { name slug } }`)).data.publicCompany;
-
-  assert.equal((await setSlug("new-link-co", a)).data.updateCompany.slug, "new-link-co");
-  // The old link gives the company with its new slug, so the page can move there
-  assert.deepEqual(await find(old), { name: "Old Link Co", slug: "new-link-co" });
-  assert.deepEqual(await find("new-link-co"), { name: "Old Link Co", slug: "new-link-co" });
-  // Nobody else can take it
-  assert.match((await setSlug(old, b)).errors[0].message, /uses or has used that link/);
-  // The company itself can go back to it
-  assert.equal((await setSlug(old, a)).data.updateCompany.slug, old);
-  assert.deepEqual(await find("new-link-co"), { name: "Old Link Co", slug: old });
-});
+// Old addresses forwarding: test/addresses.test.js
 
 test("tokens and sign-up links are stored only as hashes, and passwords never in plain", async () => {
   const s = await signUp();
@@ -353,10 +338,10 @@ test("signing up with a weak password says what's missing", async () => {
 test("the owner's welcome email and every invite point to the company's own sign-in page", async () => {
   const owner = await signUp({ c: "Bookmark Co" });
   const welcome = await waitForEmail(owner.email, "welcome");
-  const link = `/${owner.company.slug}/login`;
+  const link = companyUrl(owner.company);
   assert.match(welcome.subject, /Bookmark Co is ready/);
   assert.equal(welcome.from.name, "StaFlow");
-  assert.ok(welcome.vars.signin_url.endsWith(link));
+  assert.equal(welcome.vars.signin_url, link);
   assert.ok(welcome.html.includes(link));
 
   const email = `kofi-${unique()}@example.com`;

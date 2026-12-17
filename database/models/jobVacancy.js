@@ -6,7 +6,6 @@ const EMPLOYMENT_TYPES = ["full_time", "part_time", "contract", "internship", "t
 const WORKPLACE_TYPES = ["on_site", "hybrid", "remote"];
 const STATUSES = ["draft", "published", "closed"];
 
-const webUrl = (path) => `${(process.env.WEB_URL || "http://localhost:5180").replace(/\/+$/, "")}${path}`;
 const today = () => new Date().toISOString().substring(0, 10);
 
 module.exports = (sequelize, DataTypes) => {
@@ -22,12 +21,14 @@ module.exports = (sequelize, DataTypes) => {
       return (this.panel_member_ids || []).includes(Number(userId));
     }
 
-    shareUrl() {
-      return webUrl(`/careers/${this.slug}`);
+    // The public page, on the company's own address
+    async shareUrl() {
+      const company = await sequelize.models.Company.findByPk(this.company_id);
+      return require("../../src/helpers/email").companyUrl(company, `/careers/${this.slug}`);
     }
 
-    linkedinShareUrl() {
-      return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(this.shareUrl())}`;
+    async linkedinShareUrl() {
+      return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(await this.shareUrl())}`;
     }
 
     // Query version of isOpen(): published and not past its closing date

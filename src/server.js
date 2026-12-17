@@ -22,7 +22,30 @@ const origins = `${process.env.CORS_ORIGINS || process.env.WEB_URL || ""}`
   .map((o) => o.trim())
   .filter(Boolean);
 
-app.use(cors({ origin: origins.length ? origins : true }));
+// Each company works at its own address in front of WEB_URL
+// (kente.staflow.app), and the admin portal at admin.staflow.app
+const site = (() => {
+  try {
+    return process.env.WEB_URL ? new URL(process.env.WEB_URL) : null;
+  } catch {
+    return null;
+  }
+})();
+const onSite = (origin) => {
+  if (!site) return false;
+  try {
+    const url = new URL(origin);
+    const name = url.host.slice(0, -(site.host.length + 1));
+    return url.protocol === site.protocol && url.host.endsWith(`.${site.host}`) && /^[a-z0-9-]+$/.test(name);
+  } catch {
+    return false;
+  }
+};
+app.use(
+  cors({
+    origin: origins.length ? (origin, done) => done(null, !origin || origins.includes(origin) || onSite(origin)) : true,
+  }),
+);
 // Images and files are loaded by the web app from another origin
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 if (process.env.NODE_ENV !== "test") app.use(morgan("dev"));

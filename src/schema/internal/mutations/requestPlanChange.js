@@ -2,7 +2,7 @@ const { GraphQLNonNull, GraphQLString } = require("graphql");
 const { sequelize, models } = require("../../../../database/models");
 const RequestError = require("../../../utils/RequestError");
 const { PLAN_KEYS, planOf, currentPlan, monthlyCost } = require("../../../helpers/plans");
-const { sendQuietly, webUrl } = require("../../../helpers/email");
+const { sendQuietly, adminUrl } = require("../../../helpers/email");
 const companyPlan = require("../queries/companyPlan");
 const { CompanyPlanType } = require("../../types/plans");
 
@@ -50,7 +50,7 @@ module.exports = {
       to_plan_key: wanted.key,
       active_people: active,
       amount: cost.amount.toLocaleString("en-GB"),
-      button: { label: "Open the admin portal", url: webUrl("/admin") },
+      button: { label: "Open the admin portal", url: adminUrl("/") },
     });
     return companyPlan.resolve(null, null, context);
   },

@@ -18,7 +18,6 @@ const CompanyInput = new GraphQLInputObjectType({
   fields: {
     name: { type: GraphQLString },
     legal_name: { type: GraphQLString },
-    slug: { type: GraphQLString, description: "Owner only: the sign-in link, staflow.app/<slug>" },
     country: { type: GraphQLString, description: "ISO code, e.g. GH" },
     timezone: { type: GraphQLString, description: "e.g. Africa/Accra" },
     currency: { type: GraphQLString, description: "e.g. GHS" },

@@ -1,8 +1,8 @@
 const { models } = require("../../database/models");
 const auth = require("./auth");
-const { createCompany } = require("./companies");
+const { createCompany, freeSlug, checkAddress, addressSuggestions } = require("./companies");
 const { brandColors, DEFAULT_COLOR } = require("./brand");
-const { sendEmail, sendQuietly, webUrl, signInUrl } = require("./email");
+const { sendEmail, sendQuietly, webUrl, companyUrl, signInUrl } = require("./email");
 const tenancy = require("../utils/tenancy");
 const RequestError = require("../utils/RequestError");
 
@@ -77,8 +77,8 @@ async function requestSignUp(args, { ip } = {}) {
         const invited = user.status === "invited";
         await sendEmail(company, email, invited ? "accountInvited" : "accountExists", {
           first_name: user.first_name,
-          reset_url: webUrl(`/forgot-password?email=${encodeURIComponent(email)}&company=${company.slug}`),
-          button: invited ? null : { label: `Sign in to ${company.name}`, url: webUrl(`/${company.slug}/login?email=${encodeURIComponent(email)}`) },
+          reset_url: companyUrl(company, `/forgot-password?email=${encodeURIComponent(email)}`),
+          button: invited ? null : { label: `Sign in to ${company.name}`, url: companyUrl(company, `/login?email=${encodeURIComponent(email)}`) },
         });
       });
       return;
@@ -110,11 +110,36 @@ async function requestSignUp(args, { ip } = {}) {
   return true;
 }
 
-// From the email link: creates the company and its owner, and signs in
-async function finishSignUp(token, { userAgent } = {}) {
+// The address the link's company will get: the first of its name's own
+// (kente, kente-labs, kente-labs-ghana) that's free. When they're all
+// taken, address is null and the company picks from the suggestions.
+async function signUpAddress(token) {
+  const row = await PendingSignup.findOne({ where: { token_hash: auth.hashToken(token) } });
+  if (!row || !row.isLive()) return null;
+  const address = await freeSlug(row.company_name);
+  return {
+    company_name: row.company_name,
+    address,
+    suggestions: address ? [] : await addressSuggestions(row.company_name, { country: "GH" }),
+  };
+}
+
+// From the email link: creates the company and its owner, and signs in.
+// address: the one picked when the name's own are taken
+async function finishSignUp(token, { userAgent, address } = {}) {
   const row = await PendingSignup.findOne({ where: { token_hash: auth.hashToken(token) } });
   if (!row || !row.isLive()) {
     throw new Error("This link has expired or was already used. Sign up again to get a new one.");
+  }
+  // Checked before the link is used up, so a taken address can be fixed
+  let slug = null;
+  if (address) {
+    const checked = await checkAddress(address);
+    if (checked.problem) throw new RequestError([{ field: "address", message: checked.problem }]);
+    slug = checked.address;
+  } else {
+    slug = await freeSlug(row.company_name);
+    if (!slug) throw new RequestError([{ field: "address", message: "Choose an address for your company" }]);
   }
   // Only one click creates the company
   const [claimed] = await PendingSignup.update({ used_at: new Date() }, { where: { id: row.id, used_at: null } });
@@ -122,9 +147,10 @@ async function finishSignUp(token, { userAgent } = {}) {
   // Only the inbox's owner can see this, so it's safe to say
   if (await auth.findAccount(row.email)) throw new Error("There's already a StaFlow account with this email. Sign in instead.");
 
-  const { company, owner } = await createCompany(
+  const created = createCompany(
     {
       name: row.company_name,
+      slug,
       brand_color: row.brand_color,
       brand_color_dark: row.brand_color_dark,
       plan: row.plan,
@@ -141,6 +167,14 @@ async function finishSignUp(token, { userAgent } = {}) {
       last_login_at: new Date(),
     },
   );
+  // Another company took the address a moment ago: the link works again
+  const { company, owner } = await created.catch(async (e) => {
+    await PendingSignup.update({ used_at: null }, { where: { id: row.id } });
+    if (e.name === "SequelizeUniqueConstraintError" && e.fields && "slug" in e.fields) {
+      throw new RequestError([{ field: "address", message: "Another company has just taken that address. Choose another." }]);
+    }
+    throw e;
+  });
   return tenancy.switchTo({ companyId: company.id, userId: owner.id }, async () => {
     // Shows the owner their company's sign-in page, the link to bookmark
     sendQuietly(company, owner.email, "welcome", {
@@ -162,4 +196,4 @@ const cleanupPendingSignups = () =>
 // Tests wait for the background work to finish
 const settled = () => background;
 
-module.exports = { requestSignUp, finishSignUp, cleanupPendingSignups, settled, LINK_HOURS };
+module.exports = { requestSignUp, signUpAddress, finishSignUp, cleanupPendingSignups, settled, LINK_HOURS };

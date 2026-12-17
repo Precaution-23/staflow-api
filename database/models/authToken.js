@@ -20,7 +20,7 @@ module.exports = (sequelize, DataTypes) => {
     {
       company_id: { type: DataTypes.INTEGER, allowNull: false },
       user_id: { type: DataTypes.INTEGER, allowNull: false },
-      kind: { type: DataTypes.ENUM("invite", "verify_email", "reset_password", "refresh"), allowNull: false },
+      kind: { type: DataTypes.ENUM("invite", "verify_email", "reset_password", "refresh", "handoff"), allowNull: false },
       token_hash: { type: DataTypes.STRING(64), allowNull: false },
       family: DataTypes.UUID,
       expires_at: { type: DataTypes.DATE, allowNull: false },

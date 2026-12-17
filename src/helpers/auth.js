@@ -13,6 +13,7 @@ const TTL = {
   verify_email: 3 * 24 * 3600e3,
   reset_password: 3600e3,
   refresh: 30 * 24 * 3600e3,
+  handoff: 2 * 60e3,
 };
 
 const newToken = () => crypto.randomBytes(32).toString("base64url");
@@ -144,6 +145,38 @@ async function endSession(token) {
   });
 }
 
+// 👉 Moving a sign-in to the company's address. Each address keeps its own
+// browser storage, so signing in at staflow.app (or at an address the
+// company has moved from) ends that session and gives a one-time code; the
+// company's address swaps it for a session of its own.
+
+/**
+ * Ends the session this refresh token belongs to (it must be the user's)
+ * and returns a code for the same person, good once for two minutes.
+ */
+async function handOff(user, refreshToken) {
+  const hash = hashToken(refreshToken);
+  const row = await AuthToken.findOne({ where: { token_hash: hash, kind: "refresh" } });
+  if (!row || row.user_id !== user.id || row.used_at || row.expires_at < new Date()) throw new Error("Please sign in again");
+  await AuthToken.update({ used_at: new Date() }, { where: { family: row.family, kind: "refresh", used_at: null } });
+  return issueToken(user, "handoff", { userAgent: row.user_agent });
+}
+
+// Swaps a hand-off code for a session, once
+async function redeemHandOff(code, { userAgent } = {}) {
+  return withToken(code, "handoff", async (row) => {
+    const expired = new Error("This sign-in link has expired. Please sign in again.");
+    if (!row || row.used_at || row.expires_at < new Date()) throw expired;
+    const [claimed] = await AuthToken.update({ used_at: new Date() }, { where: { id: row.id, used_at: null } });
+    if (!claimed) throw expired;
+    const user = await User.findByPk(row.user_id);
+    if (!user || user.status !== "active") throw expired;
+    const company = await models.Company.findByPk(user.company_id);
+    if (company.status === "suspended") throw new Error("This company's StaFlow account is suspended.");
+    return { ...(await startSession(user, { userAgent })), company };
+  });
+}
+
 // The user and company for an email, if there's an account
 async function findAccount(email) {
   const [[row]] = await sequelize.query("SELECT * FROM staflow_user_by_email(:email)", {
@@ -176,6 +209,8 @@ module.exports = {
   startSession,
   refreshSession,
   endSession,
+  handOff,
+  redeemHandOff,
   findAccount,
   requireFields,
   isEmail,

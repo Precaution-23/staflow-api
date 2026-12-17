@@ -45,10 +45,45 @@ const escapeHtml = (v) =>
 const fill = (text, vars) =>
   text.replace(/{{(\w+)}}/g, (_, key) => (key.endsWith("_html") ? `${vars[key] ?? ""}` : escapeHtml(vars[key])));
 
+// 👉 Addresses. StaFlow's own site is WEB_URL (https://staflow.app); each
+// company works at its own address in front of it (https://kente.staflow.app)
+// and the admin portal at admin.<WEB_URL>.
 const webUrl = (p = "") => `${(process.env.WEB_URL || "http://localhost:5180").replace(/\/+$/, "")}${p}`;
 
-// The company's own sign-in page, the one everyone should bookmark
-const signInUrl = (company) => webUrl(`/${company.slug}/login`);
+// WEB_URL with a name in front of its host: http://localhost:5180 → http://kente.localhost:5180
+function hostUrl(name, p = "") {
+  const url = new URL(webUrl());
+  return `${url.protocol}//${name}.${url.host}${p}`;
+}
+
+// A company's address, and a page on it: companyUrl(company, "/time-off")
+const companyUrl = (company, p = "") => hostUrl(typeof company === "string" ? company : company.slug, p);
+const adminUrl = (p = "") => hostUrl("admin", p);
+
+// The company's own address, the one everyone should bookmark (it opens
+// the sign-in page, or the dashboard when signed in)
+const signInUrl = (company) => companyUrl(company);
+
+const escapeRegex = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A company's emails link to its own address: every link to StaFlow's site
+ * in the variables (buttons, links in text) is moved there, so no email has
+ * to remember to. Links to the admin portal and elsewhere are left alone.
+ */
+function onCompanyAddress(vars, company) {
+  const from = new RegExp(`${escapeRegex(webUrl())}(?=[/?#"'\\s<)]|$)`, "g");
+  const to = companyUrl(company);
+  const move = (v) => {
+    if (typeof v === "string") return v.replace(from, to);
+    if (Array.isArray(v)) return v.map(move);
+    if (v && Object.getPrototypeOf(v) === Object.prototype) {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, move(x)]));
+    }
+    return v;
+  };
+  return move(vars);
+}
 
 // The company's logo, or its name in its colour
 async function logoHtml(company) {
@@ -74,6 +109,9 @@ async function sendEmail(company, to, key, vars = {}) {
   const t = loadTemplates();
   const template = t[key];
   if (!template) throw new Error(`No email template "${key}"`);
+
+  // StaFlow writing as itself (sign-up) has no address of its own
+  if (company.slug) vars = onCompanyAddress(vars, company);
 
   const all = {
     company_name: company.name,
@@ -129,4 +167,4 @@ function logEmail(message) {
 const sendQuietly = (...args) =>
   sendEmail(...args).catch((e) => console.error(`Email "${args[2]}" failed`, e.message));
 
-module.exports = { sendEmail, sendQuietly, outbox, webUrl, signInUrl, escapeHtml };
+module.exports = { sendEmail, sendQuietly, outbox, webUrl, companyUrl, adminUrl, signInUrl, escapeHtml };

@@ -45,15 +45,15 @@ test("everyone gets an employee number in order; HR can change the format", asyn
 
 test("company settings are checked, and only HR may change them", async () => {
   const bad = await api.gql(
-    `mutation { updateCompany(input: { name: "", timezone: "Mars/Olympus", currency: "XYZ", country: "ZZ", week_start: 3, reply_to_email: "nope", slug: "login" }) { id } }`,
+    `mutation { updateCompany(input: { name: "", timezone: "Mars/Olympus", currency: "XYZ", country: "ZZ", week_start: 3, reply_to_email: "nope" }) { id } }`,
     {},
     hr(),
   );
-  assert.deepEqual(fields(bad), ["name", "slug", "country", "timezone", "currency", "week_start", "reply_to_email"]);
+  assert.deepEqual(fields(bad), ["name", "country", "timezone", "currency", "week_start", "reply_to_email"]);
 
   const good = ok(
     await api.gql(
-      `mutation { updateCompany(input: { legal_name: "Acme Ghana Limited", timezone: "Africa/Lagos", currency: "ngn", country: "ng", brand_color: "#ffe066", welcome_message: "Akwaaba!", default_theme: "dark", slug: "acme-hq" }) { legal_name timezone currency country brand_color brand_color_dark welcome_message default_theme slug } }`,
+      `mutation { updateCompany(input: { legal_name: "Acme Ghana Limited", timezone: "Africa/Lagos", currency: "ngn", country: "ng", brand_color: "#ffe066", welcome_message: "Akwaaba!", default_theme: "dark" }) { legal_name timezone currency country brand_color brand_color_dark welcome_message default_theme } }`,
       {},
       hr(),
     ),
@@ -67,12 +67,11 @@ test("company settings are checked, and only HR may change them", async () => {
     brand_color_dark: "#b38e00",
     welcome_message: "Akwaaba!",
     default_theme: "dark",
-    slug: "acme-hq",
   });
   const staff = await api.gql(`mutation { updateCompany(input: { name: "Mine now" }) { id } }`, {}, kofi().access_token);
   assert.match(staff.errors[0].message, /permission to change company settings/);
-  const taken = await api.gql(`mutation { updateCompany(input: { slug: "${bolt.company.slug}" }) { id } }`, {}, hr());
-  assert.match(taken.errors[0].message, /uses or has used that link/);
+  // The address isn't a setting: companies ask for a new one (test/addresses.test.js)
+  assert.ok((await api.gql(`mutation { updateCompany(input: { slug: "acme-hq" }) { id } }`, {}, hr())).errors);
 });
 
 test("branding: logo, icon (with favicon) and sign-in photo; replacing removes the old file", async () => {

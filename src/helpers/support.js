@@ -15,7 +15,7 @@ const tenancy = require("../utils/tenancy");
 const RequestError = require("../utils/RequestError");
 const auth = require("./auth");
 const { storeDocument, checkDocument, fileUrl } = require("./files");
-const { sendQuietly, webUrl, escapeHtml } = require("./email");
+const { sendQuietly, webUrl, adminUrl, escapeHtml } = require("./email");
 
 const { SupportRequest, File, Company } = models;
 
@@ -112,7 +112,7 @@ async function create(ctx, input) {
       line("Device", row.device),
       line("Files", files.length ? `${files.length} attached, in the admin portal` : null),
     ].join("")}</table><p style="white-space:pre-line;">${escapeHtml(row.details)}</p>`,
-    button: { label: "Open in the admin portal", url: webUrl(`/admin/support?open=${row.id}`) },
+    button: { label: "Open in the admin portal", url: adminUrl(`/support?open=${row.id}`) },
   });
   sendQuietly(staflow(), row.requester_email, "supportReceived", {
     from_name: "StaFlow",

@@ -74,6 +74,28 @@ const CompanyType = new GraphQLObjectType({
     show_anniversaries: nnBool,
     email_footer: str,
     reply_to_email: str,
+    requested_slug: { ...str, description: "The address the company asked the StaFlow team for, while they decide" },
+    slug_requested_at: { type: GraphQLString, resolve: (c) => c.slug_requested_at?.toISOString() ?? null },
+  }),
+});
+
+const AddressCheckType = new GraphQLObjectType({
+  name: "AddressCheck",
+  description: "Whether a company address (kente in kente.staflow.app) can be had",
+  fields: () => ({
+    address: { ...nnStr, description: "As it would be used: lowercase, trimmed" },
+    available: nnBool,
+    problem: { ...str, description: "Why not, when it can't" },
+  }),
+});
+
+const SignUpAddressType = new GraphQLObjectType({
+  name: "SignUpAddress",
+  description: "The address a new company will get. Null address: the name's own are taken, so it picks one of the suggestions (or its own)",
+  fields: () => ({
+    company_name: nnStr,
+    address: str,
+    suggestions: { type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(GraphQLString))) },
   }),
 });
 
@@ -119,6 +141,8 @@ const InvitationType = new GraphQLObjectType({
 });
 
 module.exports = {
+  AddressCheckType,
+  SignUpAddressType,
   PublicCompanyType,
   CompanyType,
   AuthPayloadType,

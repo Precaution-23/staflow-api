@@ -1,5 +1,5 @@
 const { brandColors } = require("./brand");
-const { slugTaken, RESERVED_SLUGS, formatEmployeeNumber, assignEmployeeNumber } = require("./companies");
+const { formatEmployeeNumber, assignEmployeeNumber } = require("./companies");
 const { isEmail } = require("./auth");
 
 // What HR can change about their company, and the rules for each.
@@ -44,15 +44,6 @@ async function checkCompanyChanges(ctx, input) {
     const v = text(input.legal_name);
     if (v && v.length > 200) fail("legal_name", "Use 200 characters or fewer");
     else values.legal_name = v;
-  }
-  if (has("slug")) {
-    const v = `${input.slug ?? ""}`.trim().toLowerCase();
-    if (!ctx.isOwner) fail("slug", "Only the owner can change the sign-in link");
-    else if (!/^[a-z0-9](?:-?[a-z0-9])*$/.test(v) || v.length < 3 || v.length > 50) {
-      fail("slug", "Use 3 to 50 lowercase letters, numbers and single hyphens");
-    } else if (RESERVED_SLUGS.has(v)) fail("slug", "That one is reserved. Try another.");
-    else if (v !== ctx.company.slug && (await slugTaken(v, ctx.company.id))) fail("slug", "Another company uses or has used that link");
-    else values.slug = v;
   }
   if (has("country")) {
     const v = `${input.country ?? ""}`.trim().toUpperCase();
@@ -137,7 +128,6 @@ module.exports = {
   WEEK_STARTS,
   THEMES,
   LOGIN_BACKGROUNDS,
-  RESERVED_SLUGS,
   checkCompanyChanges,
   formatEmployeeNumber,
   assignEmployeeNumber,

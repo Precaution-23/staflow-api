@@ -7,7 +7,7 @@
 const { models } = require("../../database/models");
 const RequestError = require("../utils/RequestError");
 const auth = require("./auth");
-const { sendQuietly, webUrl, escapeHtml } = require("./email");
+const { sendQuietly, adminUrl, escapeHtml } = require("./email");
 
 const { DemoRequest } = models;
 
@@ -61,7 +61,7 @@ async function request(args, { ip } = {}) {
       line("Best time", v.preferred_time),
       line("Message", v.message),
     ].join("")}</table>`,
-    button: { label: "Open in the admin portal", url: webUrl(`/admin/demos?open=${row.id}`) },
+    button: { label: "Open in the admin portal", url: adminUrl(`/demos?open=${row.id}`) },
   });
   sendQuietly(staflow(), v.email, "demoThanks", {
     from_name: "StaFlow",
