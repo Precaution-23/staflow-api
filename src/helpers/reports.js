@@ -7,17 +7,38 @@ const { managerOf } = require("./orgChart");
 const pay = require("./pay");
 const performance = require("./performance");
 
-const { User, EmployeeProfile, Department, DepartmentMember, Onboarding, TimeOffRequest, TimeOffType, Compensation, UserBenefit, PerformanceAgreement } =
-  models;
+const {
+  User,
+  EmployeeProfile,
+  Department,
+  DepartmentMember,
+  Onboarding,
+  TimeOffRequest,
+  TimeOffType,
+  Compensation,
+  UserBenefit,
+  PerformanceAgreement,
+  PerformanceSetting,
+  JobVacancy,
+  JobApplication,
+  JobApplicationStageHistory,
+} = models;
 
 // Reports (reports.view): ready-made tables HR can filter by dates and a
-// department, see as a chart and summary, and download as CSV on the web.
-// The pay and performance reports also need pay.manage / performance.manage.
+// department, see as charts and a summary, and download as CSV or PDF on
+// the web. The pay, performance and hiring reports also need pay.manage /
+// performance.manage / hiring.manage.
 //
 // Each report returns { key, title, description, columns: [{ key, label,
 // type }], rows: [{ column key: value }], summary: [{ label, value }],
-// chart: { kind, labels, series: [{ name, data }] } | null }.
-// Column types: text | number | date | money.
+// charts: [chart] }. Column types: text | number | date | money.
+//
+// A chart: { title, kind, labels, series: [{ name, data }], format }.
+// kind: line (change over time) | bar (months or another ordered scale,
+// up to 3 series side by side) | hbar (one bar per category, one series,
+// read across: departments, leave types, reasons). format: number |
+// decimal | percent | money, for the axis and tooltips. Charts with
+// nothing to draw are left out.
 
 const REPORTS = [
   { key: "people", title: "People directory", icon: "tabler-users", description: "Everyone with their job, department, manager and start date", needs: [] },
@@ -34,6 +55,14 @@ const REPORTS = [
   },
   { key: "pay", title: "Pay", icon: "tabler-cash", description: "Everyone's current pay, what changed between two dates, and their benefits", needs: ["pay.manage"] },
   { key: "performance", title: "Performance", icon: "tabler-target-arrow", description: "Each person's agreement, review progress, score and overall rating for a year", needs: ["performance.manage"] },
+  {
+    key: "hiring",
+    title: "Hiring",
+    icon: "tabler-briefcase",
+    description: "Applicants per job opening between two dates, where they came from, how far they got and how long hiring took",
+    needs: ["hiring.manage"],
+    module: "hiring",
+  },
 ];
 
 const EMPLOYMENT_TYPES = { full_time: "Full time", part_time: "Part time", contract: "Contract", internship: "Internship", temporary: "Temporary" };
@@ -102,6 +131,31 @@ async function staff(departmentId) {
   });
 }
 
+// 👉 Chart helpers
+const chart = (title, kind, labels, series, format = "number") => ({ title, kind, labels, series, format });
+// One bar per category, largest first. counts: Map or [[label, value]]
+const ranked = (title, counts, name = "People", format = "number", { keepOrder = false } = {}) => {
+  let pairs = [...counts].filter(([, v]) => v);
+  if (!keepOrder) pairs = pairs.sort((a, b) => b[1] - a[1] || `${a[0]}`.localeCompare(`${b[0]}`));
+  return chart(title, "hbar", pairs.map(([l]) => l), [{ name, data: pairs.map(([, v]) => v) }], format);
+};
+const countBy = (items, keyOf) => {
+  const m = new Map();
+  for (const it of items) {
+    const k = keyOf(it);
+    if (k !== null && k !== undefined) m.set(k, (m.get(k) ?? 0) + 1);
+  }
+  return m;
+};
+const monthsBetween = (from, to) => {
+  const out = [];
+  for (let m = moment(from).startOf("month"); m.isSameOrBefore(moment(to)); m.add(1, "month")) out.push(m.clone());
+  return out;
+};
+const round = (v, places = 2) => Math.round(v * 10 ** places) / 10 ** places;
+// Drops charts with nothing to draw
+const withData = (charts) => charts.filter((c) => c && c.labels.length && c.series.some((s) => s.data.some((v) => v)));
+
 // Was someone on the books on this day?
 const employedOn = (p, d) => p.started <= d && (!p.left_on || p.left_on >= d);
 
@@ -141,7 +195,16 @@ async function peopleReport({ department_id }) {
       { label: "Active", value: `${current}` },
       { label: "Without a manager", value: `${rows.filter((r) => !r.manager && r.status === "Active").length}` },
     ],
-    chart: null,
+    charts: (() => {
+      const active = rows.filter((r) => r.status === "Active");
+      const SERVICE = [["Under 1 year", 0, 1], ["1–2 years", 1, 2], ["2–5 years", 2, 5], ["5–10 years", 5, 10], ["10+ years", 10, 1000]];
+      const years = (r) => moment(today).diff(moment(r.start_date), "days") / 365.25;
+      return [
+        ranked("People by department", countBy(active, (r) => r.department || "No department")),
+        ranked("People by employment type", countBy(active, (r) => r.employment_type || "Not set")),
+        chart("Length of service", "bar", SERVICE.map(([l]) => l), [{ name: "People", data: SERVICE.map(([, lo, hi]) => active.filter((r) => years(r) >= lo && years(r) < hi).length) }]),
+      ];
+    })(),
   };
 }
 
@@ -181,7 +244,11 @@ async function headcountReport({ to, department_id }) {
       { label: "12 months before", value: `${counts[0]}` },
       { label: "Departments with people", value: `${rows.filter((r) => r.department !== "No department").length}` },
     ],
-    chart: { kind: "line", labels, series: [{ name: "Headcount", data: counts }] },
+    charts: [
+      chart("Headcount month by month", "line", labels, [{ name: "Headcount", data: counts }]),
+      ranked(`People by department on ${moment(to).format("D MMM YYYY")}`, rows.map((r) => [r.department, r.people])),
+      ranked("People by employment type", [...types.map(([k, label]) => [label, rows.reduce((n, r) => n + r[k], 0)]), ["Not set", rows.reduce((n, r) => n + r.not_set, 0)]]),
+    ],
   };
 }
 
@@ -196,8 +263,7 @@ async function joinersLeaversReport({ from, to, department_id }) {
   rows.sort((a, b) => a.date.localeCompare(b.date));
 
   // Month by month across the period
-  const months = [];
-  for (let m = moment(from).startOf("month"); m.isSameOrBefore(moment(to)); m.add(1, "month")) months.push(m.clone());
+  const months = monthsBetween(from, to);
   const inMonth = (change) => months.map((m) => rows.filter((r) => r.change === change && moment(r.date).isSame(m, "month")).length);
   const joined = rows.filter((r) => r.change === "Joined").length;
   const leftCount = rows.filter((r) => r.change === "Left").length;
@@ -218,14 +284,15 @@ async function joinersLeaversReport({ from, to, department_id }) {
       { label: "Left", value: `${leftCount}` },
       { label: "Turnover", value: average ? `${Math.round((leftCount / average) * 1000) / 10}%` : "—" },
     ],
-    chart: {
-      kind: "bar",
-      labels: months.map((m) => m.format("MMM YYYY")),
-      series: [
+    charts: [
+      chart("Joined and left, month by month", "bar", months.map((m) => m.format("MMM YYYY")), [
         { name: "Joined", data: inMonth("Joined") },
         { name: "Left", data: inMonth("Left") },
-      ],
-    },
+      ]),
+      ranked("Why people left", countBy(rows.filter((r) => r.change === "Left"), (r) => r.reason || "Not recorded")),
+      ranked("Joiners by department", countBy(rows.filter((r) => r.change === "Joined"), (r) => r.department || "No department")),
+      ranked("Leavers by department", countBy(rows.filter((r) => r.change === "Left"), (r) => r.department || "No department")),
+    ],
   };
 }
 
@@ -263,9 +330,20 @@ async function timeOffReport({ from, to, department_id }) {
       { label: "Requests", value: `${requests.length}` },
       { label: "Average per person", value: people.length ? `${Math.round((total / people.length) * 10) / 10}` : "0" },
     ],
-    chart: used.length
-      ? { kind: "bar", labels: used.map((t) => t.name), series: [{ name: "Days", data: used.map((t) => requests.filter((r) => r.type_id === t.id).reduce((n, r) => n + r.days, 0)) }] }
-      : null,
+    charts: (() => {
+      const days = (list) => list.reduce((n, r) => n + r.days, 0);
+      const months = monthsBetween(from, to);
+      const deptOf = new Map(people.map((p) => [p.user.id, p.department || "No department"]));
+      const byDept = new Map();
+      for (const r of requests) byDept.set(deptOf.get(r.user_id), (byDept.get(deptOf.get(r.user_id)) ?? 0) + r.days);
+      return [
+        ranked("Days by leave type", used.map((t) => [t.name, days(requests.filter((r) => r.type_id === t.id))]), "Days"),
+        chart("Days off, month by month", "bar", months.map((m) => m.format("MMM YYYY")), [
+          { name: "Days", data: months.map((m) => days(requests.filter((r) => moment(r.start_date).isSame(m, "month")))) },
+        ]),
+        ranked("Days by department", byDept, "Days"),
+      ];
+    })(),
   };
 }
 
@@ -314,7 +392,36 @@ async function payReport({ from, to, department_id }) {
       { label: "Without pay recorded", value: `${rows.filter((r) => r.pay_rate === null).length}` },
       { label: "Pay changes in period", value: `${rows.reduce((n, r) => n + r.changes, 0)}` },
     ],
-    chart: null,
+    charts: (() => {
+      // Monthly pay in the most common currency
+      const currency = Object.entries(totals).sort((a, b) => b[1] - a[1])[0]?.[0];
+      const monthly = rows.filter((r) => r.per === "month" && r.currency === currency);
+      const byDept = new Map();
+      for (const r of monthly) byDept.set(r.department || "No department", (byDept.get(r.department || "No department") ?? 0) + r.pay_rate);
+      const avgDept = [...byDept].map(([d, total]) => [d, round(total / monthly.filter((r) => (r.department || "No department") === d).length)]);
+      // Pay ranges: five even steps up to the highest monthly pay
+      const max = Math.max(0, ...monthly.map((r) => r.pay_rate));
+      const step = max ? Math.pow(10, Math.floor(Math.log10(max / 5))) * Math.ceil(max / 5 / Math.pow(10, Math.floor(Math.log10(max / 5)))) : 0;
+      const fmt = (n) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+      const ranges = step ? [0, 1, 2, 3, 4].map((i) => [i * step, (i + 1) * step]) : [];
+      const months = monthsBetween(from, to);
+      const changes = entries.filter((e) => {
+        const d = pay.startsOn(e);
+        return d >= from && d <= to;
+      });
+      return currency
+        ? [
+            ranked(`Monthly pay by department (${currency})`, byDept, "Monthly pay", "money"),
+            ranked(`Average monthly pay by department (${currency})`, avgDept, "Average", "money"),
+            chart(`People by monthly pay (${currency})`, "bar", ranges.map(([lo, hi]) => `${fmt(lo)}–${fmt(hi)}`), [
+              { name: "People", data: ranges.map(([lo, hi], i) => monthly.filter((r) => r.pay_rate >= lo && (r.pay_rate < hi || (i === 4 && r.pay_rate <= hi))).length) },
+            ]),
+            chart("Pay changes, month by month", "bar", months.map((m) => m.format("MMM YYYY")), [
+              { name: "Changes", data: months.map((m) => changes.filter((e) => moment(pay.startsOn(e)).isSame(m, "month")).length) },
+            ]),
+          ]
+        : [];
+    })(),
   };
 }
 
@@ -339,7 +446,11 @@ async function performanceReport({ to, department_id }) {
     };
   });
   const scored = rows.filter((r) => r.score !== null);
-  const bands = [...new Set(scored.map((r) => r.band).filter(Boolean))];
+  // Every overall rating in the company's order, lowest first, even if nobody has it
+  const settingBands = [...((await PerformanceSetting.current())?.bands ?? [])].sort((a, b) => a.min - b.min).map((b) => b.label);
+  const bands = [...settingBands, ...new Set(scored.map((r) => r.band).filter((b) => b && !settingBands.includes(b)))];
+  const deptScores = new Map();
+  for (const r of scored) deptScores.set(r.department || "No department", [...(deptScores.get(r.department || "No department") ?? []), r.score]);
   return {
     columns: [
       { key: "name", label: "Name", type: "text" },
@@ -356,7 +467,27 @@ async function performanceReport({ to, department_id }) {
       { label: "Completed", value: `${agreements.filter((a) => a.status === "completed").length}` },
       { label: "Average score", value: scored.length ? (scored.reduce((n, r) => n + r.score, 0) / scored.length).toFixed(2) : "—" },
     ],
-    chart: bands.length ? { kind: "bar", labels: bands, series: [{ name: "People", data: bands.map((b) => scored.filter((r) => r.band === b).length) }] } : null,
+    charts: [
+      // Highest rating first, in the scale's order
+      chart("Overall ratings", "hbar", [...bands].reverse(), [{ name: "People", data: [...bands].reverse().map((b) => scored.filter((r) => r.band === b).length) }]),
+      ranked("Average score by department", [...deptScores].map(([d, list]) => [d, round(list.reduce((n, v) => n + v, 0) / list.length)]), "Average score", "decimal"),
+      ranked(
+        "Where reviews are",
+        Object.values(STAGE_TITLES).map((t) => [t, rows.filter((r) => r.stage === t).length]),
+        "People",
+        "number",
+        { keepOrder: true },
+      ),
+      ranked(
+        "Mid-year reviews done, by department",
+        [...countBy(rows.filter((r) => r.stage), (r) => r.department || "No department")].map(([d, n]) => [
+          d,
+          Math.round((rows.filter((r) => (r.department || "No department") === d && r.mid_year === "Done").length / n) * 100),
+        ]),
+        "Done",
+        "percent",
+      ),
+    ],
   };
 }
 
@@ -419,13 +550,128 @@ async function attendanceReport({ from, to, department_id, company }) {
       { label: "Days absent", value: `${sum("absent")}` },
       { label: "Hours worked", value: `${Math.round(sum("hours")).toLocaleString("en-GB")}` },
     ],
-    chart: rows.length
-      ? {
-          kind: "bar",
-          labels: ["Present", "Late", "Left early", "Absent", "On leave"],
-          series: [{ name: "Days", data: [sum("present"), sum("late"), sum("left_early"), sum("absent"), sum("on_leave")] }],
-        }
-      : null,
+    charts: (() => {
+      if (!rows.length) return [];
+      const byDept = new Map();
+      for (const r of rows) {
+        const d = r.department || "No department";
+        const t = byDept.get(d) ?? { present: 0, expected: 0 };
+        t.present += r.present;
+        t.expected += r.expected;
+        byDept.set(d, t);
+      }
+      // Late arrivals by weekday
+      const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      const late = WEEKDAYS.map(() => 0);
+      for (const p of people) for (const c of byUser.get(Number(p.user.id))) if (c.late) late[(moment(c.date).isoWeekday() + 6) % 7]++;
+      const days = late.slice(5).some(Boolean) ? WEEKDAYS : WEEKDAYS.slice(0, 5);
+      return [
+        chart("Days by status", "hbar", ["Present", "Late", "Left early", "Absent", "On leave"], [
+          { name: "Days", data: [sum("present"), sum("late"), sum("left_early"), sum("absent"), sum("on_leave")] },
+        ]),
+        ranked("Attendance by department", [...byDept].filter(([, t]) => t.expected).map(([d, t]) => [d, Math.round((t.present / t.expected) * 100)]), "Attendance", "percent"),
+        chart("Late arrivals by day of the week", "bar", days, [{ name: "Late arrivals", data: late.slice(0, days.length) }]),
+      ];
+    })(),
+  };
+}
+
+const SOURCE_TITLES = { careers_form: "Careers page", referral: "Referral", email: "Email", other: "Other", other_job: "Another job opening" };
+// The hiring stages in order, and how far each applicant got: the furthest
+// stage they reached, whatever happened after
+const FUNNEL = [
+  ["submitted", "Applied"],
+  ["screening", "Screening"],
+  ["shortlisted", "Shortlisted"],
+  ["interviewing", "Interviewing"],
+  ["offered", "Offered"],
+  ["hired", "Hired"],
+];
+const VACANCY_STATUS = { draft: "Draft", published: "Open", closed: "Closed" };
+
+async function hiringReport({ from, to, department_id }) {
+  const deptIds = department_id ? await withSubDepartments([department_id]) : null;
+  const [vacancies, departments] = await Promise.all([
+    JobVacancy.findAll({ where: deptIds ? { department_id: deptIds } : {}, order: [["createdAt", "ASC"]] }),
+    Department.findAll({ attributes: ["id", "name"] }),
+  ]);
+  const deptName = new Map(departments.map((d) => [d.id, d.name]));
+  const start = moment(from).startOf("day").toDate();
+  const end = moment(to).endOf("day").toDate();
+  const applications = await JobApplication.findAll({
+    where: { job_vacancy_id: vacancies.map((v) => v.id), createdAt: { [Op.between]: [start, end] } },
+  });
+  const history = await JobApplicationStageHistory.findAll({ where: { job_application_id: applications.map((a) => a.id) } });
+  const reached = new Map(applications.map((a) => [a.id, new Set(["submitted", a.stage])]));
+  const hiredAt = new Map();
+  for (const h of history) {
+    reached.get(h.job_application_id)?.add(h.to_stage);
+    if (h.to_stage === "hired") hiredAt.set(h.job_application_id, h.createdAt);
+  }
+  // Stages skipped on the way count as reached
+  const furthest = (id) => Math.max(...[...reached.get(id)].map((s) => FUNNEL.findIndex(([k]) => k === s)));
+  const daysToHire = (a) => {
+    const at = hiredAt.get(a.id) ?? (a.stage === "hired" ? a.stage_changed_at : null);
+    return at ? Math.max(0, moment(at).diff(moment(a.createdAt), "days")) : null;
+  };
+
+  const rows = vacancies
+    .map((v) => {
+      const mine = applications.filter((a) => a.job_vacancy_id === v.id);
+      const hired = mine.filter((a) => a.stage === "hired");
+      const times = hired.map(daysToHire).filter((d) => d !== null);
+      return {
+        job: v.title,
+        department: deptName.get(v.department_id) ?? "",
+        status: VACANCY_STATUS[v.status] ?? v.status,
+        opened: day(v.published_at),
+        openings: v.openings ?? 1,
+        applicants: mine.length,
+        in_progress: mine.filter((a) => ["submitted", "screening", "shortlisted", "interviewing", "offered", "on_hold"].includes(a.stage)).length,
+        interviewed: mine.filter((a) => furthest(a.id) >= 3).length,
+        offered: mine.filter((a) => furthest(a.id) >= 4).length,
+        hired: hired.length,
+        rejected: mine.filter((a) => a.stage === "rejected").length,
+        days_to_hire: times.length ? Math.round(times.reduce((n, d) => n + d, 0) / times.length) : null,
+      };
+    })
+    .filter((r) => r.applicants || r.status === "Open");
+
+  const months = monthsBetween(from, to);
+  const hiredApps = applications.filter((a) => a.stage === "hired");
+  const times = hiredApps.map(daysToHire).filter((d) => d !== null);
+  const offered = applications.filter((a) => furthest(a.id) >= 4).length;
+  return {
+    columns: [
+      { key: "job", label: "Job opening", type: "text" },
+      { key: "department", label: "Department", type: "text" },
+      { key: "status", label: "Status", type: "text" },
+      { key: "opened", label: "Opened", type: "date" },
+      { key: "openings", label: "Openings", type: "number" },
+      { key: "applicants", label: "Applicants", type: "number" },
+      { key: "in_progress", label: "In progress", type: "number" },
+      { key: "interviewed", label: "Interviewed", type: "number" },
+      { key: "offered", label: "Offered", type: "number" },
+      { key: "hired", label: "Hired", type: "number" },
+      { key: "rejected", label: "Not taken forward", type: "number" },
+      { key: "days_to_hire", label: "Days to hire", type: "number" },
+    ],
+    rows,
+    summary: [
+      { label: "Applicants", value: `${applications.length}` },
+      { label: "Hired", value: `${hiredApps.length}` },
+      { label: "Offers accepted", value: offered ? `${Math.round((hiredApps.length / offered) * 100)}%` : "—" },
+      { label: "Average days to hire", value: times.length ? `${Math.round(times.reduce((n, d) => n + d, 0) / times.length)}` : "—" },
+    ],
+    charts: [
+      chart("How far applicants got", "hbar", FUNNEL.map(([, t]) => t), [{ name: "Applicants", data: FUNNEL.map((_, i) => applications.filter((a) => furthest(a.id) >= i).length) }]),
+      chart("Applicants, month by month", "bar", months.map((m) => m.format("MMM YYYY")), [
+        { name: "Applied", data: months.map((m) => applications.filter((a) => moment(a.createdAt).isSame(m, "month")).length) },
+        { name: "Hired", data: months.map((m) => hiredApps.filter((a) => moment(hiredAt.get(a.id) ?? a.stage_changed_at).isSame(m, "month")).length) },
+      ]),
+      ranked("Where applicants came from", countBy(applications, (a) => SOURCE_TITLES[a.source] ?? "Other"), "Applicants"),
+      ranked("Applicants by job opening", rows.map((r) => [r.job, r.applicants]), "Applicants"),
+    ],
   };
 }
 
@@ -437,6 +683,7 @@ const BUILDERS = {
   attendance: attendanceReport,
   pay: payReport,
   performance: performanceReport,
+  hiring: hiringReport,
 };
 
 async function run(ctx, { key, from, to, department_id }) {
@@ -447,7 +694,28 @@ async function run(ctx, { key, from, to, department_id }) {
   if (meta.module && !ctx.hasModule(meta.module)) throw fail("key", `${meta.title} isn't part of your company's StaFlow plan`);
   const filters = { ...cleanFilters({ from, to }), department_id: department_id ? Number(department_id) : null };
   const out = await BUILDERS[key]({ ...filters, company: ctx.company });
-  return { key, title: meta.title, description: meta.description, from: filters.from, to: filters.to, ...out };
+  return { key, title: meta.title, description: meta.description, from: filters.from, to: filters.to, ...out, charts: withData(out.charts ?? []) };
 }
 
-module.exports = { REPORTS, available, run };
+/**
+ * Every report the caller can run, for the overview page: each one's
+ * headline numbers and its first chart, for the same dates. A report that
+ * fails is left out rather than failing the page.
+ */
+async function overview(ctx, { from, to, department_id }) {
+  ctx.need("reports.view", "see reports");
+  const out = [];
+  for (const meta of available(ctx)) {
+    try {
+      // The attendance report covers a year at most
+      const f = meta.key === "attendance" && from && to && moment(to).diff(moment(from), "days") > 365 ? moment(to).subtract(1, "year").add(1, "day").format("YYYY-MM-DD") : from;
+      const r = await run(ctx, { key: meta.key, from: f, to, department_id });
+      out.push({ key: meta.key, title: meta.title, description: meta.description, icon: meta.icon, from: r.from, to: r.to, summary: r.summary, chart: r.charts[0] ?? null });
+    } catch (e) {
+      if (process.env.NODE_ENV !== "test") console.warn(`Report overview: ${meta.key} failed`, e.message);
+    }
+  }
+  return out;
+}
+
+module.exports = { REPORTS, available, run, overview };

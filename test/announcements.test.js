@@ -99,19 +99,26 @@ test("announcements for departments reach their sub-departments; pinned come fir
 });
 
 test("reports: need reports.view; attendance, pay and performance need their own permission too", async () => {
-  const run = (key, token = owner(), extra = "") => api.gql(`query ($k: String!) { report(key: $k${extra}) { title columns { key label type } rows summary { label value } chart { kind labels series { name data } } } }`, { k: key }, token);
+  const run = (key, token = owner(), extra = "") => api.gql(`query ($k: String!) { report(key: $k${extra}) { title columns { key label type } rows summary { label value } charts { title kind format labels series { name data } } } }`, { k: key }, token);
   assert.deepEqual(ok(await api.gql(`{ reports { key } }`, {}, as(0))).reports, []);
   assert.match(err(await run("people", as(0))), /permission/);
   const keys = ok(await api.gql(`{ reports { key } }`, {}, owner())).reports.map((r) => r.key);
-  assert.deepEqual(keys, ["people", "headcount", "joiners_leavers", "time_off", "attendance", "pay", "performance"]);
+  assert.deepEqual(keys, ["people", "headcount", "joiners_leavers", "time_off", "attendance", "pay", "performance", "hiring"]);
 
   const people = ok(await run("people")).report;
   assert.equal(people.rows.length, 4);
   assert.equal(people.rows.find((r) => r.name.startsWith(acme.staff[1].user.first_name) && r.department === "Brand").manager !== undefined, true);
 
   const head = ok(await run("headcount")).report;
-  assert.equal(head.chart.labels.length, 12);
-  assert.equal(head.chart.series[0].data.at(-1), 4);
+  const line = head.charts.find((c) => c.kind === "line");
+  assert.equal(line.labels.length, 12);
+  assert.equal(line.series[0].data.at(-1), 4);
+  // Departments as one bar each, largest first; empty charts left out
+  const byDept = head.charts.find((c) => c.title.startsWith("People by department"));
+  assert.equal(byDept.kind, "hbar");
+  assert.deepEqual(byDept.series[0].data, [...byDept.series[0].data].sort((a, b) => b - a));
+  assert.ok(head.charts.every((c) => c.series.some((s) => s.data.some(Boolean))));
+  assert.ok(ok(await run("people")).report.charts.length >= 2);
   assert.equal(head.rows.find((r) => r.department === "Design").people, 1);
 
   const year = moment().year();

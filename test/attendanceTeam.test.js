@@ -219,7 +219,7 @@ test("a forgotten clock-out is closed at the end of the day, and can be correcte
 test("the attendance report: days, hours and the attendance rate per person", async () => {
   // The week the register test set up: Yaw present Mon, late and early Tue,
   // absent Wed, on leave Thu, a holiday Fri
-  const REPORT = `query ($f: String, $t: String) { report(key: "attendance", from: $f, to: $t) { columns { key } rows summary { label value } chart { labels series { data } } } }`;
+  const REPORT = `query ($f: String, $t: String) { report(key: "attendance", from: $f, to: $t) { columns { key } rows summary { label value } charts { title format labels series { data } } } }`;
   const r = ok(await api.gql(REPORT, { f: "2026-03-02", t: "2026-03-08" }, owner())).report;
   const yaw = r.rows.find((row) => row.name === acme.staff[2].user.first_name + " " + "Boateng");
   assert.deepEqual(
@@ -227,7 +227,10 @@ test("the attendance report: days, hours and the attendance rate per person", as
     { expected: 3, present: 2, late: 1, left_early: 1, absent: 1, on_leave: 1, hours: 15, rate: 67 },
   );
   assert.ok(r.summary.find((s) => s.label === "Days absent"));
-  assert.deepEqual(r.chart.labels, ["Present", "Late", "Left early", "Absent", "On leave"]);
+  assert.deepEqual(r.charts[0].labels, ["Present", "Late", "Left early", "Absent", "On leave"]);
+  const late = r.charts.find((c) => c.title === "Late arrivals by day of the week");
+  assert.deepEqual([late.labels, late.series[0].data], [["Mon", "Tue", "Wed", "Thu", "Fri"], [0, 1, 0, 0, 0]]);
+  assert.equal(r.charts.find((c) => c.title === "Attendance by department")?.format ?? "percent", "percent");
 
   // In the list for HR; not for someone without attendance.manage
   const keys = (t) => api.gql(`{ reports { key } }`, {}, t);
