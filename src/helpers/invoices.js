@@ -1,8 +1,10 @@
-// 👉 Invoices for StaFlow plans: a year at a time, in GHS.
+// 👉 Invoices for StaFlow plans, in GHS, for the months the company
+// chooses: 1 to 12 at a time, at the same prices whatever it chooses.
 //
-// A year's invoice is the plan's monthly cost (at least 20 people) × 12,
+// An invoice is the plan's monthly cost (at least 20 people) × its months,
 // less any free months (a pilot's free_until) and the volume discount for
-// larger teams. The StaFlow team makes them in the admin portal, emails
+// larger teams. The company can use StaFlow while an invoice covers the day
+// (src/helpers/subscription.js). The StaFlow team makes them in the admin portal, emails
 // them as a PDF and marks them paid; the company sees them in Settings ›
 // Plan. As with plans (src/helpers/admin.js), lists across companies come
 // from a SECURITY DEFINER function and every change runs as the company.
@@ -18,20 +20,14 @@ const { sendEmail, webUrl, escapeHtml } = require("./email");
 
 const { Invoice, Company, User, BillingCheck } = models;
 
-const MONTHS = 12;
+const MAX_MONTHS = 12;
 const DAYS_TO_PAY = 14;
 const fail = (field, message) => new RequestError([{ field, message }]);
 const ymd = (d) => (!d ? null : d instanceof Date ? d.toISOString().slice(0, 10) : `${d}`.slice(0, 10));
 const today = () => moment().format("YYYY-MM-DD");
 const asCompany = (companyId, fn) => tenancy.runAs({ ...tenancy.current(), companyId: Number(companyId) }, fn);
 
-// The StaFlow team's details for invoices (.env)
-const team = () => ({
-  email: process.env.STAFLOW_TEAM_EMAIL || process.env.MAIL_FROM_ADDRESS || "hello@staflow.app",
-  phone: process.env.STAFLOW_TEAM_PHONE || "",
-  // Bank and Mobile Money details, one per line ("\n" in .env)
-  payment: (process.env.STAFLOW_PAYMENT_DETAILS || "").replace(/\\n/g, "\n").trim(),
-});
+const paymentDetails = require("./paymentDetails");
 
 // GH₵1,530
 const cedis = (n) => `GH₵${Number(n).toLocaleString("en-GB")}`;
@@ -50,30 +46,33 @@ function plain(row) {
 }
 
 /**
- * What a year from periodStart costs the company now. freeMonths left out
- * counts the months that start on or before the company's free_until.
+ * What `months` months from periodStart cost the company now. freeMonths
+ * left out counts the months that start on or before the company's
+ * free_until.
  */
-function terms(company, { periodStart, freeMonths, credit = 0 } = {}) {
+function terms(company, { periodStart, months = MAX_MONTHS, freeMonths, credit = 0 } = {}) {
   const start = moment(periodStart, "YYYY-MM-DD", true);
   if (!start.isValid()) throw fail("period_start", "Use a date like 2027-01-01");
-  const end = start.clone().add(MONTHS, "months").subtract(1, "day");
+  const count = Number(months);
+  if (!Number.isInteger(count) || count < 1 || count > MAX_MONTHS) throw fail("months", `Choose from 1 to ${MAX_MONTHS} months`);
+  const end = start.clone().add(count, "months").subtract(1, "day");
   const freeUntil = ymd(company.free_until);
   let free = freeMonths;
   if (free === undefined || free === null) {
     free = 0;
-    if (freeUntil) for (let i = 0; i < MONTHS; i++) if (start.clone().add(i, "months").format("YYYY-MM-DD") <= freeUntil) free++;
+    if (freeUntil) for (let i = 0; i < count; i++) if (start.clone().add(i, "months").format("YYYY-MM-DD") <= freeUntil) free++;
   }
   free = Number(free);
-  if (!Number.isInteger(free) || free < 0 || free > MONTHS) throw fail("free_months", `Give a number of free months from 0 to ${MONTHS}`);
+  if (!Number.isInteger(free) || free < 0 || free > count) throw fail("free_months", `Give a number of free months from 0 to ${count}, the months it covers`);
 
   const plan = planOf(company.plan);
   const active = Number(company.active_people);
   const { billed_people: billed, amount: monthly } = monthlyCost(plan, active);
-  const subtotal = monthly * MONTHS;
+  const subtotal = monthly * count;
   const freeAmount = monthly * free;
   const pct = discountPercent(active);
   const discount = Math.round(((subtotal - freeAmount) * pct) / 100);
-  // Leavers' credits from last year, never more than the invoice
+  // Leavers' credits from the last invoice, never more than the invoice
   const credited = Math.min(Number(credit) || 0, subtotal - freeAmount - discount);
   return {
     plan: plan.key,
@@ -81,7 +80,7 @@ function terms(company, { periodStart, freeMonths, credit = 0 } = {}) {
     price: plan.price,
     active_people: active,
     billed_people: billed,
-    months: MONTHS,
+    months: count,
     free_months: free,
     discount_percent: pct,
     subtotal,
@@ -112,15 +111,17 @@ async function find(id) {
 // Where the next invoice starts: after the last one, else when the trial
 // ends, else today
 async function nextStart(company) {
-  const last = (await list({ companyId: company.id })).find((i) => i.kind === "year" && i.status !== "void");
+  const last = (await list({ companyId: company.id }))
+    .filter((i) => i.kind === "plan" && i.status !== "void")
+    .sort((a, b) => (a.period_end < b.period_end ? 1 : -1))[0];
   if (last) return moment(last.period_end).add(1, "day").format("YYYY-MM-DD");
   const trialEnd = company.status === "trial" && company.trial_ends_at ? moment(company.trial_ends_at).format("YYYY-MM-DD") : null;
   return trialEnd && trialEnd > today() ? trialEnd : today();
 }
 
 // The invoice a company would get (for the portal's "New invoice" form)
-async function draft(company, periodStart, freeMonths) {
-  return terms(company, { periodStart: periodStart || (await nextStart(company)), freeMonths, credit: await pendingCredit(company.id) });
+async function draft(company, periodStart, months, freeMonths) {
+  return terms(company, { periodStart: periodStart || (await nextStart(company)), months: months ?? MAX_MONTHS, freeMonths, credit: await pendingCredit(company.id) });
 }
 
 // Leavers' credits (src/helpers/billing.js) not yet taken off an invoice
@@ -137,19 +138,19 @@ async function newNumber(issued) {
 
 const owner = () => User.findOne({ where: { is_owner: true }, order: [["id", "ASC"]] });
 
-async function create(admin, company, { period_start: periodStart, free_months: freeMonths, note, send, to }) {
-  const t = terms(company, { periodStart, freeMonths, credit: await pendingCredit(company.id) });
+async function create(admin, company, { period_start: periodStart, months, free_months: freeMonths, note, send, to }) {
+  const t = terms(company, { periodStart, months: months ?? MAX_MONTHS, freeMonths, credit: await pendingCredit(company.id) });
   const clash = (await list({ companyId: company.id })).find(
-    (i) => i.kind === "year" && i.status !== "void" && i.period_start <= t.period_end && i.period_end >= t.period_start,
+    (i) => i.kind === "plan" && i.status !== "void" && i.period_start <= t.period_end && i.period_end >= t.period_start,
   );
-  if (clash) throw fail("period_start", `${clash.number} already covers part of that year. Void it first, or start after ${long(clash.period_end)}.`);
+  if (clash) throw fail("period_start", `${clash.number} already covers part of those months. Void it first, or start after ${long(clash.period_end)}.`);
 
   const invoice = await asCompany(company.id, async () => {
     const o = await owner();
     const issued = today();
     const created = await Invoice.create({
       ...t,
-      kind: "year",
+      kind: "plan",
       number: await newNumber(issued),
       company_name: company.name,
       bill_to_name: o ? `${o.first_name} ${o.last_name}`.trim() : null,
@@ -197,7 +198,8 @@ async function pdf(inv) {
   const text = (s, x, yy, { size = 10, font = regular, color = INK } = {}) => page.drawText(`${s}`, { x, y: yy, size, font, color });
   const right = (s, xr, yy, opts = {}) => text(s, xr - (opts.font ?? regular).widthOfTextAtSize(`${s}`, opts.size ?? 10), yy, opts);
   const rule = (yy) => page.drawLine({ start: { x: M, y: yy }, end: { x: width - M, y: yy }, thickness: 0.8, color: LINE });
-  const t = team();
+  const pay = await paymentDetails.full();
+  const t = { email: pay.contact_email, phone: pay.contact_phone };
 
   // Heading
   text("StaFlow", M, y - 18, { size: 24, font: bold, color: BRAND });
@@ -240,13 +242,13 @@ async function pdf(inv) {
   if (inv.kind === "topup")
     line(
       `Top-up: ${inv.billed_people} more ${inv.billed_people === 1 ? "person" : "people"} on ${plan.name}, ${long(inv.period_start)} to ${long(inv.period_end)}`,
-      `${inv.billed_people} × ${cedis(inv.price)} a person a month × ${inv.months} months left in the year`,
+      `${inv.billed_people} × ${cedis(inv.price)} a person a month × ${inv.months} ${inv.months === 1 ? "month" : "months"} left on your invoice`,
       cedis(inv.subtotal),
     );
   else
     line(
       `${plan.name} plan, ${long(inv.period_start)} to ${long(inv.period_end)}`,
-      `${inv.billed_people} people × ${cedis(inv.price)} a person a month × ${inv.months} months` +
+      `${inv.billed_people} people × ${cedis(inv.price)} a person a month × ${inv.months} ${inv.months === 1 ? "month" : "months"}` +
         (inv.billed_people > inv.active_people ? ` (every plan covers at least ${INCLUDED_PEOPLE} people)` : ""),
       cedis(inv.subtotal),
     );
@@ -254,7 +256,7 @@ async function pdf(inv) {
     line(`${inv.free_months === 1 ? "1 month" : `${inv.free_months} months`} free`, `${inv.free_months} × ${cedis(monthly)}`, `−${cedis(inv.free_amount)}`);
   if (inv.discount_amount)
     line(`Volume discount (${inv.discount_percent}%)`, `For teams of ${inv.discount_percent === 20 ? "251" : "101"} people or more`, `−${cedis(inv.discount_amount)}`);
-  if (inv.credit_amount) line("Credit for leavers", "From last year's quarterly checks: people you'd paid for who left", `−${cedis(inv.credit_amount)}`);
+  if (inv.credit_amount) line("Credit for leavers", "From the checks on your last invoice: people you'd paid for who left", `−${cedis(inv.credit_amount)}`);
   rule(y + 12);
   y -= 8;
   text("Total due", M, y, { size: 13, font: bold });
@@ -268,10 +270,17 @@ async function pdf(inv) {
       : `Billed for ${inv.billed_people} people: ${inv.active_people} active on ${long(inv.issued_on)}${inv.billed_people > inv.active_people ? `, at least ${INCLUDED_PEOPLE}` : ""}.`;
   text(basis, M, y, { size: 8, color: MUTED });
   y -= 11;
-  text("We check every 3 months: a change of 5 people or more (10% from 50 people) brings a top-up invoice, or a credit off next year's.", M, y, { size: 8, color: MUTED });
-  y -= 11;
-  text(`You'll hear 14 days before. The details: ${webUrl("/billing")}`, M, y, { size: 8, color: MUTED });
-  y -= 30;
+  if (inv.kind === "topup" || inv.months > 3) {
+    text("We check every 3 months: a change of 5 people or more (10% from 50 people) brings a top-up invoice, or a credit off your next one.", M, y, { size: 8, color: MUTED });
+    y -= 11;
+    text(`You'll hear 14 days before. The details: ${webUrl("/billing")}`, M, y, { size: 8, color: MUTED });
+    y -= 11;
+  }
+  if (inv.kind === "plan") {
+    text(`Your team can use StaFlow until ${long(inv.period_end)} once this is paid. Unpaid, until it's due.`, M, y, { size: 8, color: MUTED });
+    y -= 11;
+  }
+  y -= 19;
 
   // Paid / void
   if (inv.status !== "unpaid") {
@@ -286,16 +295,40 @@ async function pdf(inv) {
     y -= 64;
   }
 
-  // How to pay
+  // How to pay: bank and Mobile Money side by side (helpers/paymentDetails.js)
   if (inv.status === "unpaid") {
     text("How to pay", M, y, { size: 11, font: bold });
-    y -= 16;
-    const lines = t.payment ? t.payment.split("\n") : [`Email ${t.email} for our bank and Mobile Money details.`];
-    for (const l of lines) {
-      text(l, M, y);
+    y -= 18;
+    if (!pay.sections.length) {
+      text(`Email ${t.email} for our bank and Mobile Money details.`, M, y);
+      y -= 14;
+    } else {
+      const colWidth = (width - 2 * M) / pay.sections.length;
+      let lowest = y;
+      pay.sections.forEach((s, i) => {
+        const x = M + i * colWidth;
+        let yy = y;
+        text(s.title.toUpperCase(), x, yy, { size: 8, font: bold, color: MUTED });
+        yy -= 14;
+        for (const l of s.lines) {
+          if (l.label) {
+            text(l.label, x, yy, { size: 9, color: MUTED });
+            // Long values (an account name) shrink to fit their column
+            let size = 10;
+            while (size > 7 && bold.widthOfTextAtSize(l.value, size) > colWidth - 100) size -= 0.5;
+            text(l.value, x + 92, yy, { font: bold, size });
+          } else text(l.value, x, yy);
+          yy -= 14;
+        }
+        lowest = Math.min(lowest, yy);
+      });
+      y = lowest;
+    }
+    if (pay.note) {
+      text(pay.note, M, y - 2, { size: 9, color: MUTED });
       y -= 14;
     }
-    text(`Please use ${inv.number} as the payment reference.`, M, y - 2, { color: MUTED, size: 9 });
+    text(`Please use ${inv.number} as the payment reference.`, M, y - 2, { size: 10, font: bold });
     y -= 34;
   }
 
@@ -335,7 +368,8 @@ async function email(id, to) {
     const company = await Company.findByPk(inv.company_id);
     await sendEmail(company, address, "invoice", {
       from_name: "StaFlow",
-      reply_to: team().email,
+      reply_to: (await paymentDetails.contact()).email,
+      pay_html: inv.status === "unpaid" ? await paymentDetails.howToPayHtml(inv.number) : "",
       number: inv.number,
       amount: cedis(inv.amount),
       plan_name: planOf(inv.plan).name,
@@ -404,4 +438,5 @@ module.exports = {
   newNumber,
   pendingCredit,
   DAYS_TO_PAY,
+  MAX_MONTHS,
 };

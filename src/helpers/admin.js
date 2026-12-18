@@ -12,6 +12,7 @@ const auth = require("./auth");
 const { signAdmin } = require("./jwt");
 const { PLAN_KEYS, planOf, currentPlan, inTrial, monthlyCost } = require("./plans");
 const { sendQuietly, webUrl, escapeHtml } = require("./email");
+const subscription = require("./subscription");
 
 const { PlatformAdmin, PlanRequest, Company } = models;
 
@@ -45,7 +46,7 @@ const asCompany = (companyId, fn) => tenancy.runAs({ ...tenancy.current(), compa
 
 // 👉 Companies, with what each pays
 
-function withBilling(row, now = new Date()) {
+function withBilling(row, now = new Date(), invoices = []) {
   const people = Number(row.active_people);
   const plan = planOf(row.plan);
   const cost = monthlyCost(plan, people);
@@ -62,12 +63,22 @@ function withBilling(row, now = new Date()) {
     monthly_amount: cost.amount,
     // Owed this month: nothing in a trial, free months or suspended
     due_amount: trial || free || row.status === "suspended" ? 0 : cost.amount,
+    ...access(row, invoices),
   };
 }
 
+// Whether it can use StaFlow today, from its invoices
+function access(row, invoices) {
+  const s = subscription.standing(row, invoices.filter((i) => Number(i.company_id) === Number(row.id)));
+  return { subscription_active: s.active, access_until: s.ends_on, access_ending: s.ending, access_ended_on: s.ended_on };
+}
+
 async function companies() {
-  const rows = await sequelize.query("SELECT * FROM staflow_plan_companies()", { type: sequelize.QueryTypes.SELECT });
-  return rows.map((r) => withBilling(r));
+  const [rows, invoices] = await Promise.all([
+    sequelize.query("SELECT * FROM staflow_plan_companies()", { type: sequelize.QueryTypes.SELECT }),
+    sequelize.query("SELECT * FROM staflow_invoices(NULL, NULL)", { type: sequelize.QueryTypes.SELECT }),
+  ]);
+  return rows.map((r) => withBilling(r, new Date(), invoices));
 }
 
 async function company(id) {

@@ -9,6 +9,7 @@ const onboarding = require("./onboarding");
 const performance = require("./performance");
 const surveys = require("./surveys");
 const billing = require("../helpers/billing");
+const subscription = require("../helpers/subscription");
 
 // Each company's daily emails, at 8am its time. Called hourly: runs every
 // company where it has just turned 8am, for its local date.
@@ -35,7 +36,12 @@ async function dailyRun(now = new Date()) {
     if (Number(parts.hour) !== HOUR) continue;
     const today = `${parts.year}-${parts.month}-${parts.day}`;
     const company = await tenancy.runAs({ companyId: c.id }, () => models.Company.findByPk(c.id));
-    if (!company) continue;
+    if (!company || company.status === "suspended") continue;
+    // Reminders that the subscription is ending; none of the rest once it has
+    const standing = await tenancy
+      .runAs({ companyId: c.id }, () => subscription.runDaily(company, today))
+      .catch((e) => console.error(`Subscription reminders failed for company ${c.id}`, e));
+    if (standing && !standing.active) continue;
     const modules = modulesOf(company);
     for (const [name, module, run] of FEATURES) {
       if (!modules.has(module)) continue;

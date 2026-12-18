@@ -25,7 +25,8 @@ const MODULES = [
 ];
 const MODULE_KEYS = MODULES.map((m) => m.key);
 
-// Prices are per active person a month, billed yearly, in GHS. Every plan
+// Prices are per active person a month, in GHS, invoiced for 1 to 12
+// months at a time at the same price (helpers/invoices.js). Every plan
 // covers at least INCLUDED_PEOPLE people, so the least a company pays is
 // INCLUDED_PEOPLE × the price.
 const INCLUDED_PEOPLE = 20;
@@ -157,12 +158,17 @@ async function needModule(module) {
 }
 
 // For public fields once they know the company: false when its plan
-// doesn't have the module
+// doesn't have the module, it's suspended or its subscription has ended
 async function companyHas(companyId, module) {
   const { models } = require("../../database/models");
   const tenancy = require("../utils/tenancy");
-  const company = await tenancy.runAs({ companyId }, () => models.Company.findByPk(companyId));
-  return !!company && modulesOf(company).has(module);
+  const subscription = require("./subscription");
+  return tenancy.runAs({ companyId }, async () => {
+    const company = await models.Company.findByPk(companyId);
+    if (!company || company.status === "suspended" || !modulesOf(company).has(module)) return false;
+    // Nothing public once its subscription has ended (helpers/subscription.js)
+    return (await subscription.forCompany(company)).active;
+  });
 }
 
 // Puts the module check in front of each field's resolver

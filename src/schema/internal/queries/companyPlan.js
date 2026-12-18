@@ -7,7 +7,7 @@ module.exports = {
   type: new GraphQLNonNull(CompanyPlanType),
   description: "The signed-in person's company plan. People counts and cost only for those who manage company settings",
   async resolve(_, __, context) {
-    const ctx = await context();
+    const ctx = await context({ whileEnded: true });
     const c = ctx.company;
     const plan = planOf(c.plan);
     const seesCost = ctx.isOwner || ctx.can("company.settings");

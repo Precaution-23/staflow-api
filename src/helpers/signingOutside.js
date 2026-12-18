@@ -4,6 +4,7 @@ const tenancy = require("../utils/tenancy");
 const RequestError = require("../utils/RequestError");
 const { sendEmail, webUrl } = require("./email");
 const { limit } = require("./auth");
+const subscription = require("./subscription");
 
 const { SigningSigner, SigningRequest, Company } = models;
 
@@ -54,6 +55,7 @@ function readLink(token) {
 const linkUntil = (from = new Date()) => new Date(from.getTime() + LINK_DAYS * DAY);
 
 const BROKEN = "This link isn't valid. Ask whoever sent it to send it again.";
+const ENDED = "This link can't be used right now. Ask whoever sent it about it.";
 
 /**
  * Finds what a link is for and switches the request to its company. Returns
@@ -68,6 +70,7 @@ async function fromLink(token) {
     if (!signer || !signer.outside || signer.link_version !== link.version) throw new Error(BROKEN);
     const [request, company] = await Promise.all([SigningRequest.findByPk(signer.request_id), Company.findByPk(link.companyId)]);
     if (!request || !company || company.status === "suspended") throw new Error(BROKEN);
+    if (!(await subscription.forCompany(company)).active) throw new Error(ENDED);
     return { signer, request, company, expired: !signer.link_expires_at || signer.link_expires_at < new Date() };
   });
 }

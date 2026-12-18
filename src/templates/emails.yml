@@ -636,7 +636,8 @@ invoice:
     <p>Hello,</p>
     <p>Here's {{company_name}}'s StaFlow invoice <strong>{{number}}</strong> for the {{plan_name}} plan, {{period}}.</p>
     <p style="font-size:18px;"><strong>{{amount}}</strong>, due by {{due}}.</p>
-    <p>The PDF is attached, with how to pay. Please use {{number}} as the payment reference.</p>
+    <p>The PDF is attached.</p>
+    {{pay_html}}
     {{note_html}}
     {{button_html}}
 
@@ -646,7 +647,7 @@ billingNotice:
   subject: "{{subject_line}}: a heads-up about your StaFlow bill"
   body: |
     <p>Hi {{first_name}},</p>
-    <p>Your StaFlow invoice for this year covers <strong>{{paid_for}}</strong>. {{company_name}} has <strong>{{active}}</strong> active in StaFlow today.</p>
+    <p>Your StaFlow invoice covers <strong>{{paid_for}}</strong>. {{company_name}} has <strong>{{active}}</strong> active in StaFlow today.</p>
     {{change_html}}
     <p>This isn't a bill. It's so nothing comes as a surprise. We check every 3 months, and only a change of at least 5 people counts (10% for teams of 50 or more). <a href="{{rules_url}}">How billing works</a>.</p>
     {{button_html}}
@@ -656,8 +657,39 @@ billingCredit:
   subject: "A credit on your next StaFlow invoice"
   body: |
     <p>Hi {{first_name}},</p>
-    <p>{{company_name}}'s team is smaller than the invoice you paid for, so we've credited <strong>{{people}}</strong> for the {{months}} months left in your year: <strong>{{amount}}</strong>.</p>
-    <p>It comes off your next yearly invoice. <a href="{{rules_url}}">How billing works</a>.</p>
+    <p>{{company_name}}'s team is smaller than the invoice you paid for, so we've credited <strong>{{people}}</strong> for the {{months}} months left on your invoice: <strong>{{amount}}</strong>.</p>
+    <p>It comes off your next invoice. <a href="{{rules_url}}">How billing works</a>.</p>
+    {{button_html}}
+
+# To a company's owner 14 and 3 days before its last day of StaFlow:
+# its free trial, its paid months or the time to pay an invoice run out
+# (src/helpers/subscription.js)
+subscriptionEnding:
+  subject: "{{subject_line}}"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{company_name}}'s StaFlow {{what}} ends on <strong>{{ends_on}}</strong>, in {{days}} days.</p>
+    {{next_html}}
+    <p>If nothing changes by then, your team won't be able to use StaFlow until it's sorted. Nothing is deleted: everything is there when you come back.</p>
+    {{button_html}}
+
+# To a company's owner the day after its last day of StaFlow
+subscriptionEnded:
+  subject: "Your StaFlow subscription has ended"
+  body: |
+    <p>Hi {{first_name}},</p>
+    <p>{{company_name}}'s StaFlow subscription ended on <strong>{{ended_on}}</strong>. Your team can still sign in, but they'll see a page saying so until it's renewed.</p>
+    {{next_html}}
+    <p>Nothing is deleted: your people, documents and history are all there when you come back.</p>
+    {{button_html}}
+
+# To the StaFlow team (STAFLOW_TEAM_EMAIL) when a company's subscription
+# is about to end with no invoice to carry on, or has ended
+subscriptionTeam:
+  subject: "{{headline}}"
+  body: |
+    <p><strong>{{headline}}</strong>.</p>
+    {{detail_html}}
     {{button_html}}
 
 # To the StaFlow team (STAFLOW_TEAM_EMAIL) when someone books a demo on the

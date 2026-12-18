@@ -17,7 +17,7 @@ const PlanType = new GraphQLObjectType({
     key: nnStr,
     name: nnStr,
     summary: nnStr,
-    price: { ...nnInt, description: "GHS per active person a month, billed yearly" },
+    price: { ...nnInt, description: "GHS per active person a month, invoiced for 1 to 12 months at a time" },
     included_people: { ...nnInt, description: "Every plan covers at least this many people" },
     minimum: { ...nnInt, description: "The least a month costs: included_people × price" },
     modules: {

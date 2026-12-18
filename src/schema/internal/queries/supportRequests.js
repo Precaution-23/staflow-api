@@ -7,7 +7,7 @@ module.exports = {
   description: "Your support requests, newest first. everyone: the whole company's (the owner and HR only)",
   args: { everyone: { type: GraphQLBoolean } },
   async resolve(_, { everyone }, context) {
-    const ctx = await context();
+    const ctx = await context({ whileEnded: true });
     const rows = await support.list(ctx, { everyone: !!everyone });
     for (const r of rows) r._mine = Number(r.user_id) === Number(ctx.user.id);
     return rows;

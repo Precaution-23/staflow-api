@@ -4,7 +4,7 @@ const invoices = require("../../../helpers/invoices");
 
 // Invoices are for those who see the plan and its cost
 async function check(context) {
-  const ctx = await context();
+  const ctx = await context({ whileEnded: true });
   if (!ctx.isOwner && !ctx.can("company.settings")) throw new Error("You don't have permission to see the company's invoices");
 }
 

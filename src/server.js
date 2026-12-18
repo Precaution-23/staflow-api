@@ -36,14 +36,21 @@ const onSite = (origin) => {
   try {
     const url = new URL(origin);
     const name = url.host.slice(0, -(site.host.length + 1));
-    return url.protocol === site.protocol && url.host.endsWith(`.${site.host}`) && /^[a-z0-9-]+$/.test(name);
+    return (
+      url.protocol === site.protocol &&
+      url.host.endsWith(`.${site.host}`) &&
+      /^[a-z0-9-]+$/.test(name)
+    );
   } catch {
     return false;
   }
 };
 app.use(
   cors({
-    origin: origins.length ? (origin, done) => done(null, !origin || origins.includes(origin) || onSite(origin)) : true,
+    origin: origins.length
+      ? (origin, done) =>
+          done(null, !origin || origins.includes(origin) || onSite(origin))
+      : true,
   }),
 );
 // Images and files are loaded by the web app from another origin
@@ -56,7 +63,11 @@ app.use((req, _res, next) => {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   const auth = verifyAccess(token);
-  if (auth) return tenancy.runAs({ companyId: auth.companyId, userId: auth.userId }, next);
+  if (auth)
+    return tenancy.runAs(
+      { companyId: auth.companyId, userId: auth.userId },
+      next,
+    );
   // The admin portal works with no company: tenant tables show nothing
   // unless an admin field switches to one (src/helpers/admin.js)
   const admin = verifyAdmin(token);
@@ -85,23 +96,26 @@ app.use(
   "/graphql",
   express.json({ limit: "15mb" }),
   errorsAre200,
-  graphqlHTTP((req) => ({
-    schema,
-    graphiql: process.env.NODE_ENV !== "production",
-    // Lazy: only resolvers that need a signed-in user call context()
-    context: Object.assign(() => signedIn(), {
-      ip: req.ip,
-      userAgent: `${req.get("user-agent") || ""}`.substring(0, 500),
-    }),
-    customFormatErrorFn: (error) => ({
-      message: error.message,
-      locations: error.locations,
-      path: error.path,
-      ...(error.originalError?.errors
-        ? { extensions: { fields: error.originalError.errors } }
-        : {}),
-    }),
-  })),
+  graphqlHTTP((req) => {
+    const request = {};
+    return {
+      schema,
+      graphiql: process.env.NODE_ENV !== "production",
+      // Lazy: only resolvers that need a signed-in user call context()
+      context: Object.assign((options) => signedIn(options, request), {
+        ip: req.ip,
+        userAgent: `${req.get("user-agent") || ""}`.substring(0, 500),
+      }),
+      customFormatErrorFn: (error) => ({
+        message: error.message,
+        locations: error.locations,
+        path: error.path,
+        ...(error.originalError?.errors
+          ? { extensions: { fields: error.originalError.errors } }
+          : {}),
+      }),
+    };
+  }),
 );
 
 app.get("/", (_req, res) => res.json({ ok: true, service: "staflow-api" }));

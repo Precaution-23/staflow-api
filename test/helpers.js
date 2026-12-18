@@ -27,8 +27,10 @@ async function makeCompany(name = "Acme") {
   const { createCompany } = require("../src/helpers/companies");
   const u = unique();
   return createCompany(
-    // Complete, so every module is open (test/plans.test.js tries the others)
-    { name: `${name} ${u}`, plan: "complete" },
+    // Complete, so every module is open (test/plans.test.js tries the
+    // others), with a month of free time so it can use StaFlow
+    // (src/helpers/subscription.js)
+    { name: `${name} ${u}`, plan: "complete", trial_ends_at: new Date(Date.now() + 30 * 86400000) },
     { email: `owner-${u}@example.com`, first_name: "Ama", last_name: name, status: "active" },
   );
 }

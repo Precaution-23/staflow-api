@@ -161,7 +161,7 @@ test("every API field belongs to the module its name says", () => {
     attendance: ["attendanceSettings", "clockIn", "clockOut", "myAttendance", "saveAttendanceSite"],
     time_off: ["whoIsOff", "requestTimeOff", "publicHolidays"],
     documents: ["documentsToReadCount", "allPersonalDocuments", "createDocumentFolder"],
-    people: ["me", "company", "people", "inviteUsers", "requestUpload", "plans", "companyPlan", "requestPlanChange", "celebrations", "sendSupportRequest", "supportRequests", "handOffSession", "requestAddressChange", "addressCheck"],
+    people: ["me", "company", "people", "inviteUsers", "requestUpload", "plans", "companyPlan", "requestPlanChange", "celebrations", "sendSupportRequest", "supportRequests", "handOffSession", "requestAddressChange", "addressCheck", "paymentDetails", "adminPaymentDetails", "adminSavePaymentDetails"],
   };
   for (const [module, fields] of Object.entries(expect)) {
     for (const f of fields) {

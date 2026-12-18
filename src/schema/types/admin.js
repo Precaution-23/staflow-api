@@ -45,6 +45,10 @@ const AdminCompanyType = new GraphQLObjectType({
     billed_people: nnInt,
     monthly_amount: { ...nnInt, description: "GHS a month on its plan" },
     due_amount: { ...nnInt, description: "GHS owed this month: 0 in a trial, free months or when suspended" },
+    subscription_active: { ...nnBool, description: "Whether it can use StaFlow today (helpers/subscription.js)" },
+    access_until: { ...str, description: "YYYY-MM-DD: its last day if nothing changes. Null once ended" },
+    access_ending: { ...str, description: "What runs out on access_until: trial, paid or unpaid" },
+    access_ended_on: { ...str, description: "YYYY-MM-DD: once ended, its last day" },
     created_at: when("created_at"),
   }),
 });

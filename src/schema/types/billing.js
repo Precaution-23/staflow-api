@@ -30,7 +30,7 @@ const BillingStandingType = new GraphQLObjectType({
   fields: () => ({
     active_people: nnInt,
     billed_now: { ...nnInt, description: "Active people, at least 20" },
-    pending_credit: { ...nnInt, description: "GHS of credits waiting for the next yearly invoice" },
+    pending_credit: { ...nnInt, description: "GHS of credits waiting for the next invoice" },
     min_people: nnInt,
     min_percent: nnInt,
     notice_days: nnInt,

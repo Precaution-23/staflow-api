@@ -13,7 +13,7 @@ const termFields = () => ({
   months: nnInt,
   free_months: nnInt,
   discount_percent: nnInt,
-  subtotal: { ...nnInt, description: "GHS for the year before free months and discount" },
+  subtotal: { ...nnInt, description: "GHS for its months before free months and discount" },
   free_amount: nnInt,
   discount_amount: nnInt,
   credit_amount: { ...nnInt, description: "GHS of leavers' credits taken off" },
@@ -24,18 +24,18 @@ const termFields = () => ({
 
 const InvoiceTermsType = new GraphQLObjectType({
   name: "InvoiceTerms",
-  description: "What a year's invoice for a company comes to",
+  description: "What an invoice for a company comes to",
   fields: termFields,
 });
 
 const InvoiceType = new GraphQLObjectType({
   name: "Invoice",
-  description: "A year of a company's StaFlow plan, invoiced in GHS",
+  description: "1 to 12 months of a company's StaFlow plan, invoiced in GHS",
   fields: () => ({
     id: { type: new GraphQLNonNull(GraphQLID) },
     company_id: { type: new GraphQLNonNull(GraphQLID) },
     number: nnStr,
-    kind: { ...nnStr, description: "year, or topup for extra people part-way through a year" },
+    kind: { ...nnStr, description: "plan, or topup for extra people part-way through an invoice's months" },
     status: { ...nnStr, description: "unpaid, paid or void" },
     overdue: { type: new GraphQLNonNull(GraphQLBoolean), description: "Unpaid after its due date" },
     company_name: nnStr,

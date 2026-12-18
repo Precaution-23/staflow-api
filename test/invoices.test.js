@@ -68,7 +68,7 @@ test("the team invoices a company and emails it the PDF; the company sees it", a
   assert.equal(mail.attachments[0].content.subarray(0, 4).toString(), "%PDF");
 
   // The same year twice isn't allowed
-  assert.match(err(await asAdmin(CREATE, { c: acme.company.id, s: "2027-06-01" })), /already covers part of that year/);
+  assert.match(err(await asAdmin(CREATE, { c: acme.company.id, s: "2027-06-01" })), /already covers part of those months/);
   // The next draft starts after it
   const next = ok(await asAdmin(`query ($c: ID!) { adminInvoiceDraft(company_id: $c) { period_start } }`, { c: acme.company.id }));
   assert.equal(next.adminInvoiceDraft.period_start, "2028-01-01");

@@ -12,7 +12,7 @@ module.exports = (sequelize, DataTypes) => {
     {
       company_id: { type: DataTypes.INTEGER, allowNull: false },
       number: { type: DataTypes.STRING(20), allowNull: false },
-      kind: { type: DataTypes.ENUM("year", "topup"), allowNull: false, defaultValue: "year" },
+      kind: { type: DataTypes.ENUM("plan", "topup"), allowNull: false, defaultValue: "plan" },
       parent_id: DataTypes.INTEGER,
       credit_amount: { ...int(), defaultValue: 0 },
       status: { type: DataTypes.ENUM("unpaid", "paid", "void"), allowNull: false, defaultValue: "unpaid" },

@@ -1,14 +1,15 @@
-// 👉 Keeping a year's invoice in step with the team.
+// 👉 Keeping an invoice in step with the team.
 //
-// A company pays a year ahead for the people it has then (at least 20).
-// Every 3 months into that year we compare its active people (at least 20)
-// with the people it has paid for. A change of at least 5 people counts,
+// A company pays ahead, for 1 to 12 months, for the people it has then (at
+// least 20). Every 3 months into an invoice's months we compare its active
+// people (at least 20) with the people it has paid for, so only invoices of
+// more than 3 months have checks. A change of at least 5 people counts,
 // and for teams of 50 or more at least 10%, either way:
 //   - grew: a top-up invoice for the extra people, for the months left
 //   - shrank: a credit for the people gone, for the months left, taken off
-//     next year's invoice (never paid back)
+//     the next invoice (never paid back)
 // Nobody is surprised: 14 days before the check the company's owner gets
-// an email with the numbers, and Settings › Plan shows them all year. If
+// an email with the numbers, and Settings › Plan shows them throughout. If
 // the change appears later than that, the check waits until 14 days after
 // the warning. If it's gone by then, nothing happens.
 //
@@ -37,17 +38,17 @@ const counts = (covered, now) => {
   return d >= MIN_PEOPLE && d * 100 >= MIN_PERCENT * covered;
 };
 
-// The year's invoice running on this day
-const yearInvoice = (today) =>
+// The plan invoice running on this day
+const planInvoice = (today) =>
   Invoice.findOne({
-    where: { kind: "year", status: { [Op.ne]: "void" }, period_start: { [Op.lte]: today }, period_end: { [Op.gte]: today } },
+    where: { kind: "plan", status: { [Op.ne]: "void" }, period_start: { [Op.lte]: today }, period_end: { [Op.gte]: today } },
     order: [["period_start", "DESC"]],
   });
 
-// 3, 6 and 9 months into the invoice's year
+// Every 3 months into the invoice's months (3, 6 and 9 for a year)
 const checkDates = (inv) => {
   const out = [];
-  for (let k = CHECK_EVERY_MONTHS; k < 12; k += CHECK_EVERY_MONTHS) {
+  for (let k = CHECK_EVERY_MONTHS; k < (inv.months ?? 12); k += CHECK_EVERY_MONTHS) {
     const d = fmt(moment(ymd(inv.period_start)).add(k, "months"));
     if (d <= ymd(inv.period_end)) out.push(d);
   }
@@ -97,7 +98,7 @@ async function tell(key, vars) {
   const company = await Company.findByPk(owner.company_id);
   await sendEmail(company, owner.email, key, {
     from_name: "StaFlow",
-    reply_to: process.env.STAFLOW_TEAM_EMAIL || process.env.MAIL_FROM_ADDRESS || "hello@staflow.app",
+    reply_to: (await require("./paymentDetails").contact()).email,
     first_name: owner.first_name,
     button: { label: "See the numbers", url: webUrl("/settings/plan") },
     rules_url: webUrl("/billing"),
@@ -127,8 +128,8 @@ async function warn(inv, checkOn, a, today) {
     paid_for: peopleText(a.covered_people),
     active: peopleText(a.active_people),
     change_html: grew
-      ? `<p>If that's still so on <strong>${invoices.long(actOn)}</strong>, we'll send a top-up invoice for ${peopleText(a.people)} for the ${a.months} months left in your year: about <strong>${invoices.cedis(a.amount)}</strong>.</p><p>If some of them have left, turn their accounts off before then and they won't count.</p>`
-      : `<p>If that's still so on <strong>${invoices.long(actOn)}</strong>, we'll credit ${peopleText(a.people)} for the ${a.months} months left in your year: about <strong>${invoices.cedis(a.amount)}</strong> off your next yearly invoice.</p>`,
+      ? `<p>If that's still so on <strong>${invoices.long(actOn)}</strong>, we'll send a top-up invoice for ${peopleText(a.people)} for the ${a.months} months left on your invoice: about <strong>${invoices.cedis(a.amount)}</strong>.</p><p>If some of them have left, turn their accounts off before then and they won't count.</p>`
+      : `<p>If that's still so on <strong>${invoices.long(actOn)}</strong>, we'll credit ${peopleText(a.people)} for the ${a.months} months left on your invoice: about <strong>${invoices.cedis(a.amount)}</strong> off your next invoice.</p>`,
   });
   return check;
 }
@@ -185,7 +186,7 @@ async function act(inv, check, a, today) {
  * settle checks whose 14 days are up, and warn about the coming check.
  */
 async function runDaily(today) {
-  const inv = await yearInvoice(today);
+  const inv = await planInvoice(today);
   if (!inv) return;
   const active = await activeCount();
   let checks = await BillingCheck.findAll({ where: { invoice_id: inv.id } });
@@ -219,7 +220,7 @@ async function standing(today = fmt(moment())) {
     min_percent: MIN_PERCENT,
     notice_days: NOTICE_DAYS,
   };
-  const inv = await yearInvoice(today);
+  const inv = await planInvoice(today);
   if (!inv) return { ...base, invoice_number: null, checks: [] };
   const checks = await BillingCheck.findAll({ where: { invoice_id: inv.id }, order: [["check_on", "DESC"]] });
   const warned = checks.find((c) => c.status === "warned") ?? null;

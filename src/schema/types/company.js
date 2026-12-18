@@ -11,6 +11,8 @@ const { models } = require("../../../database/models");
 const { FileType } = require("./files");
 const { UserType } = require("./people");
 const { modulesOf, currentPlan, inTrial, MODULE_KEYS } = require("../../helpers/plans");
+const subscription = require("../../helpers/subscription");
+const tenancy = require("../../utils/tenancy");
 
 const file = (field) => ({
   type: FileType,
@@ -43,6 +45,34 @@ const PublicCompanyType = new GraphQLObjectType({
   fields: brandingFields,
 });
 
+const UnpaidInvoiceType = new GraphQLObjectType({
+  name: "UnpaidInvoice",
+  fields: () => ({
+    id: { type: new GraphQLNonNull(GraphQLID) },
+    number: nnStr,
+    amount: { ...nnInt, description: "GHS" },
+    due_on: nnStr,
+    period_start: nnStr,
+    period_end: nnStr,
+  }),
+});
+
+const SubscriptionType = new GraphQLObjectType({
+  name: "CompanySubscription",
+  description: "Whether the company can use StaFlow today, and until when (helpers/subscription.js)",
+  fields: () => ({
+    active: { ...nnBool, description: "False once its free time, paid months or time to pay have run out" },
+    ends_on: { ...str, description: "YYYY-MM-DD: the last day it can use StaFlow if nothing changes. Null once ended" },
+    ending: { ...str, description: "What runs out on ends_on: trial, paid (its paid months) or unpaid (the time to pay an invoice)" },
+    days_left: { ...nnInt, description: "Days from today to ends_on" },
+    ended_on: { ...str, description: "YYYY-MM-DD: once ended, its last day" },
+    unpaid_invoices: {
+      type: new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(UnpaidInvoiceType))),
+      description: "Plan invoices waiting to be paid. Only for the owner and those who manage company settings; empty for others",
+    },
+  }),
+});
+
 const CompanyType = new GraphQLObjectType({
   name: "Company",
   fields: () => ({
@@ -62,6 +92,16 @@ const CompanyType = new GraphQLObjectType({
       },
     },
     setup_completed: { ...nnBool, resolve: (c) => !!c.setup_completed_at },
+    subscription: {
+      type: new GraphQLNonNull(SubscriptionType),
+      async resolve(c, _, context) {
+        const ctx = await context({ whileEnded: true }).catch(() => null);
+        // Signing in: the session isn't in the request yet
+        if (!ctx) return { ...(await tenancy.runAs({ companyId: c.id }, () => subscription.forCompany(c))), unpaid_invoices: [] };
+        const seesBills = ctx.isOwner || ctx.can("company.settings");
+        return { ...ctx.subscription, unpaid_invoices: seesBills ? ctx.subscription.unpaid_invoices : [] };
+      },
+    },
     country: nnStr,
     timezone: nnStr,
     currency: nnStr,
