@@ -54,6 +54,12 @@ module.exports = (sequelize, DataTypes) => {
       show_anniversaries: { type: DataTypes.BOOLEAN, defaultValue: true },
       email_footer: DataTypes.STRING(1000),
       reply_to_email: DataTypes.STRING(254),
+      // AI screening of candidates (helpers/aiScreening.js): off until the
+      // company turns it on and agrees to the terms
+      ai_screening_enabled: { type: DataTypes.BOOLEAN, defaultValue: false },
+      ai_screening_consent_at: DataTypes.DATE,
+      ai_screening_consent_by: DataTypes.INTEGER,
+      ai_screening_monthly_limit: DataTypes.INTEGER,
     },
     { sequelize, modelName: "Company", tableName: "companies" },
   );

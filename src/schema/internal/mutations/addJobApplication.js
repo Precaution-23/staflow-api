@@ -5,6 +5,7 @@ const T = require("../../types/hiring");
 const RequestError = require("../../../utils/RequestError");
 const { needHR } = require("../../../helpers/hiringAccess");
 const a = require("../../../helpers/jobApplication");
+const { afterApply } = require("../../../helpers/aiScreening");
 const { activeQuestions, checkAnswers } = require("../../../helpers/jobQuestions");
 
 const { JobVacancy, JobApplication, JobApplicationAnswer } = models;
@@ -49,7 +50,7 @@ module.exports = {
     const { columns, files } = await a.storeApplicationFiles(args, user.id);
     try {
       const now = new Date();
-      return await sequelize.transaction(async (transaction) => {
+      const created = await sequelize.transaction(async (transaction) => {
         const application = await JobApplication.create(
           {
             ...params,
@@ -67,6 +68,8 @@ module.exports = {
         if (answers.length) await JobApplicationAnswer.bulkCreate(answers.map((x) => ({ ...x, job_application_id: application.id })), { transaction });
         return application;
       });
+      afterApply(created);
+      return created;
     } catch (error) {
       await a.removeFiles(files);
       if (error instanceof UniqueConstraintError) throw new Error(DUPLICATE);

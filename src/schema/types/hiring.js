@@ -16,6 +16,7 @@ const { PANEL_STAGES, who, visibleEvaluations } = require("../../helpers/hiringA
 const { summarise, SCALE } = require("../../helpers/evaluation");
 const { answerText, activeQuestions, TYPES: QUESTION_TYPES } = require("../../helpers/jobQuestions");
 const { sessionInterviews } = require("../../helpers/jobPanel");
+const aiScreening = require("../../helpers/aiScreening");
 
 // Hiring types, with yep-api's names and fields so the screens match yep-web
 
@@ -35,6 +36,7 @@ const {
   JobApplicationInterview,
   JobApplicationEvaluation,
   JobApplicationOffer,
+  JobApplicationScreening,
   JobVacancy: Vacancy,
   Onboarding,
   OnboardingTask,
@@ -266,6 +268,17 @@ const PanelSessionInterviewType = new GraphQLObjectType({
   },
 });
 
+// What HR wants AI screening to check a CV for (helpers/aiScreening.js)
+const ScreeningRequirementType = new GraphQLObjectType({
+  name: "ScreeningRequirementType",
+  fields: { text: nnStr, must_have: { type: nn(GraphQLBoolean) } },
+});
+
+const ScreeningRequirementInput = new GraphQLInputObjectType({
+  name: "ScreeningRequirementInput",
+  fields: { text: nnStr, must_have: { type: GraphQLBoolean } },
+});
+
 const JobVacancyType = new GraphQLObjectType({
   name: "JobVacancyType",
   fields: () => ({
@@ -349,6 +362,16 @@ const JobVacancyType = new GraphQLObjectType({
         return sessionInterviews(v.id, day, ctx.company.timezone || "Africa/Accra");
       },
     },
+    screening_requirements: {
+      type: list(ScreeningRequirementType),
+      description: "What AI screening checks CVs for. Empty until HR adds them or the first check writes them from the description. HR only",
+      resolve: async (v, _, context) => ((await who(context)).isHR ? v.screening_requirements ?? [] : []),
+    },
+    screening_requirements_by_ai: {
+      type: nn(GraphQLBoolean),
+      description: "The first AI check wrote the requirements from the job description (HR hasn't edited them)",
+      resolve: (v) => !!v.screening_requirements_by_ai,
+    },
     published_at: date("published_at"),
     closed_at: date("closed_at"),
     createdAt: stamp("createdAt"),
@@ -386,6 +409,11 @@ const PublicJobVacancyType = new GraphQLObjectType({
     share_url: { ...nnStr, resolve: (v) => v.shareUrl() },
     linkedin_share_url: { ...nnStr, resolve: (v) => v.linkedinShareUrl() },
     company: { type: require("./company").PublicCompanyType, resolve: (v) => models.Company.findByPk(v.company_id) },
+    ai_screening_notice: {
+      type: nn(GraphQLBoolean),
+      description: "The company uses AI screening: the form should say AI may help review applications",
+      resolve: async (v) => !!(await models.Company.findByPk(v.company_id))?.ai_screening_enabled,
+    },
   }),
 });
 
@@ -489,6 +517,47 @@ const JobApplicationOnboardingType = new GraphQLObjectType({
   },
 });
 
+// An AI check of a candidate's CV (helpers/aiScreening.js)
+const ScreeningResultType = new GraphQLObjectType({
+  name: "ScreeningResultType",
+  fields: {
+    requirement: nnStr,
+    must_have: { type: nn(GraphQLBoolean) },
+    met: { ...nnStr, description: "yes | partly | no | unclear" },
+    evidence: nnStr,
+  },
+});
+
+const JobApplicationScreeningType = new GraphQLObjectType({
+  name: "JobApplicationScreeningType",
+  fields: () => ({
+    id: nnId,
+    status: { ...nnStr, description: JobApplicationScreening.STATUSES.join(" | ") },
+    score: { type: GraphQLInt, description: "0–100 match with the job. Only when done" },
+    summary: str,
+    requirements: { type: list(ScreeningResultType), resolve: (s) => s.requirements ?? [] },
+    strengths: { type: list(GraphQLString), resolve: (s) => s.strengths ?? [] },
+    gaps: { type: list(GraphQLString), resolve: (s) => s.gaps ?? [] },
+    cv_readable: { type: GraphQLBoolean },
+    error: { ...str, description: "Why it failed or is paused, for HR" },
+    requested_by: { ...userById("requested_by"), description: "Who pressed Re-check. Null when it ran by itself" },
+    createdAt: stamp("createdAt"),
+    finished_at: date("finished_at"),
+  }),
+});
+
+const AiScreeningSettingsType = new GraphQLObjectType({
+  name: "AiScreeningSettingsType",
+  fields: {
+    enabled: { type: nn(GraphQLBoolean) },
+    consent_at: { ...date("consent_at"), description: "When the terms were agreed" },
+    consent_by: userById("consent_by"),
+    monthly_limit: { type: nn(GraphQLInt), description: "AI checks included each calendar month" },
+    used_this_month: { type: nn(GraphQLInt) },
+    model: nnStr,
+  },
+});
+
 const hrOnly = (fn, fallback = null) => async (a, args, context) => ((await who(context)).isHR ? fn(a, args, context) : fallback);
 
 const JobApplicationType = new GraphQLObjectType({
@@ -541,6 +610,11 @@ const JobApplicationType = new GraphQLObjectType({
       type: list(JobApplicationType),
       description: "The same candidate's applications for other jobs (by email), newest first. HR only",
       resolve: hrOnly((a) => JobApplication.findAll({ where: { email: a.email, id: { [Op.ne]: a.id } }, order: [["createdAt", "DESC"]] }), []),
+    },
+    screening: {
+      type: JobApplicationScreeningType,
+      description: "The newest AI screening, if any. HR only",
+      resolve: hrOnly((a) => a._screening ?? aiScreening.latest(a.id)),
     },
     answers: {
       type: list(JobApplicationAnswerType),
@@ -688,4 +762,7 @@ module.exports = {
   JobVacancyEvaluationsType,
   ApplyResultType,
   BulkResultType,
+  ScreeningRequirementInput,
+  JobApplicationScreeningType,
+  AiScreeningSettingsType,
 };

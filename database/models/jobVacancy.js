@@ -68,6 +68,10 @@ module.exports = (sequelize, DataTypes) => {
       closed_at: DataTypes.DATE,
       panel_member_ids: { type: DataTypes.ARRAY(DataTypes.INTEGER), defaultValue: [] },
       evaluation_form_id: DataTypes.INTEGER,
+      // [{ text, must_have }] for AI screening (helpers/aiScreening.js)
+      screening_requirements: { type: DataTypes.JSONB, defaultValue: [] },
+      // True when the first check wrote them from the description
+      screening_requirements_by_ai: { type: DataTypes.BOOLEAN, defaultValue: false },
     },
     { sequelize, modelName: "JobVacancy", tableName: "job_vacancies" },
   );

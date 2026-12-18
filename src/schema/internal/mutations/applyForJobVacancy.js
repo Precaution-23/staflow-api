@@ -6,6 +6,7 @@ const tenancy = require("../../../utils/tenancy");
 const { companyHas } = require("../../../helpers/plans");
 const RequestError = require("../../../utils/RequestError");
 const a = require("../../../helpers/jobApplication");
+const { afterApply } = require("../../../helpers/aiScreening");
 const { activeQuestions, checkAnswers } = require("../../../helpers/jobQuestions");
 
 const { Company, JobVacancy, JobApplication, JobApplicationAnswer } = models;
@@ -75,6 +76,7 @@ module.exports = {
       const company = await Company.findByPk(row.id);
       a.sendApplicationReceived(company, application, vacancy);
       a.sendApplicationAlert(company, application, vacancy).catch((e) => console.error("Application alert failed:", e.message));
+      afterApply(application);
       return RECEIVED;
     });
   },

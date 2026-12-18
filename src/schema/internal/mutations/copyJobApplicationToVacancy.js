@@ -6,6 +6,7 @@ const storage = require("../../../utils/storage");
 const { storeDocument } = require("../../../helpers/files");
 const { needHR } = require("../../../helpers/hiringAccess");
 const a = require("../../../helpers/jobApplication");
+const { afterApply } = require("../../../helpers/aiScreening");
 
 const { File, JobVacancy, JobApplication, JobApplicationNote } = models;
 const STARTING_STAGES = ["screening", "shortlisted"];
@@ -43,7 +44,7 @@ module.exports = {
     const copyCv = await storeDocument("hiring", { file_name: cv.original_name, file_type: cv.content_type, data }, { field: "cv", label: "CV", uploadedBy: user.id });
     try {
       const now = new Date();
-      return await sequelize.transaction(async (transaction) => {
+      const created = await sequelize.transaction(async (transaction) => {
         const copy = await JobApplication.create(
           {
             job_vacancy_id: target.id,
@@ -71,6 +72,8 @@ module.exports = {
         );
         return copy;
       });
+      afterApply(created);
+      return created;
     } catch (error) {
       await a.removeFiles([copyCv]);
       if (error instanceof UniqueConstraintError) throw new Error(DUPLICATE);

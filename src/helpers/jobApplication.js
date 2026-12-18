@@ -179,6 +179,14 @@ const SORTS = {
       ),
     ],
   ],
+  // Best AI screening match first (helpers/aiScreening.js); unchecked last
+  best_match: [
+    [
+      sequelize.literal(
+        `(SELECT "score" FROM "job_application_screenings" WHERE "job_application_screenings"."job_application_id" = "JobApplication"."id" AND "job_application_screenings"."status" = 'done' ORDER BY "id" DESC LIMIT 1) DESC NULLS LAST`,
+      ),
+    ],
+  ],
 };
 
 function applicationOrder(sort) {

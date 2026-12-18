@@ -23,6 +23,7 @@ module.exports = {
     const scope = await applicationScope(context, args.stage);
     // Evaluation scores are HR's, so panel members can't sort by them
     if (!scope.isHR && args.sort === "score") throw new Error("Only HR can sort by evaluation score");
+    if (!scope.isHR && args.sort === "best_match") throw new Error("Only HR can sort by AI match");
     const { count: total, rows: applications } = await JobApplication.findAndCountAll({
       where: { [Op.and]: [applicationWhere(args), scope.where] },
       order: applicationOrder(args.sort),
