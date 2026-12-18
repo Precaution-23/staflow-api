@@ -154,6 +154,16 @@ const UPLOAD_RULES = {
     types: [...IMAGES, "application/pdf"],
     maxMb: 5,
   },
+  // Evidence for a performance review or an improvement plan check-in.
+  // Anyone uploads their own; who can open it follows the review
+  // (helpers/performanceAttachments.js), not this rule.
+  performance: {
+    bucket: "private",
+    owner: "user",
+    who: "self",
+    types: [...DOCUMENTS, "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ...IMAGES],
+    maxMb: 10,
+  },
   // A time off request's supporting document (a sick note). Who can open
   // it follows the request (helpers/timeOff.js), not this rule.
   time_off: {
@@ -185,6 +195,7 @@ function allowed(ctx, rule, ownerId) {
   if (rule.who === "documents") return ctx.can("documents.manage");
   if (rule.who === "signing") return ctx.can("signing.send");
   if (rule.who === "hiring") return ctx.can("hiring.manage");
+  if (rule.who === "self") return Number(ownerId) === Number(ctx.user.id);
   return false;
 }
 

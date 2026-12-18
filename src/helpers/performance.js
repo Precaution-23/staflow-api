@@ -436,6 +436,8 @@ async function reopenReview(ctx, a, stage, side) {
 async function deleteAgreement(ctx, a) {
   const role = needWriter(ctx, a, "delete the agreement");
   if (role !== "hr" && !["draft", "sent"].includes(a.status)) throw new Error("Only HR can delete an agreement once it's agreed");
+  // Its review files go with it (helpers/performanceAttachments.js)
+  await require("./performanceAttachments").removeAllFor({ agreementId: a.id });
   await a.destroy();
   return true;
 }
@@ -713,8 +715,10 @@ async function reviewGoal(ctx, goal, { progress, actual_result }) {
 /**
  * A check-in: initial, mid or final, once each. The final one records the
  * outcome (achieved | not_achieved | extended) and completes the plan.
+ * file_ids: up to 5 files the manager uploaded for it.
  */
-async function addPlanReview(ctx, p, { stage, notes, outcome, outcome_notes }) {
+async function addPlanReview(ctx, p, { stage, notes, outcome, outcome_notes, file_ids: fileIds }) {
+  const attachments = require("./performanceAttachments");
   needPlanWriter(ctx, p, "review the plan");
   if (p.status !== "active") throw new Error(p.status === "sent" ? "They haven't accepted the plan yet" : "The plan isn't running");
   if (!PLAN_STAGES.includes(stage)) throw fail("stage", "Choose initial, mid or final");
@@ -722,8 +726,10 @@ async function addPlanReview(ctx, p, { stage, notes, outcome, outcome_notes }) {
   if (!body) throw fail("notes", "Write how it's going");
   if (await ImprovementPlanReview.findOne({ where: { plan_id: p.id, stage } })) throw fail("stage", `The ${stage} review is already done`);
   if (stage === "final" && !OUTCOMES.includes(outcome)) throw fail("outcome", "Choose the outcome");
+  const files = await attachments.checkPlanFiles(ctx, fileIds);
   const review = await sequelize.transaction(async () => {
     const r = await ImprovementPlanReview.create({ plan_id: p.id, stage, notes: body, reviewed_by: ctx.user.id });
+    if (files.length) await attachments.attachToPlanReview(ctx, p, r, files);
     if (stage === "final") await p.update({ status: "completed", completed_at: new Date(), outcome, outcome_notes: text(outcome_notes) });
     return r;
   });
@@ -847,6 +853,8 @@ module.exports = {
   rateObjective,
   submitReview,
   reopenReview,
+  checkReviewOpen,
+  stageName,
   deleteAgreement,
   objectiveView,
   agreementView,

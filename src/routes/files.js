@@ -18,7 +18,7 @@ if (storage.name === "local") {
       "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
     });
     if (downloadName) {
-      res.set("Content-Disposition", `inline; filename="${downloadName.replace(/["\\\r\n]/g, "")}"`);
+      res.set("Content-Disposition", storage.disposition(downloadName));
     }
     fs.createReadStream(full)
       .on("error", () => res.status(404).end())

@@ -27,6 +27,15 @@ const path = require("path");
 const apiUrl = () => (process.env.API_URL || "http://localhost:3010").replace(/\/+$/, "");
 const SECRET = process.env.FILE_LINK_SECRET || process.env.JWT_SECRET || "";
 
+// A Content-Disposition for a file name. Headers must be plain ASCII, so
+// names like "Résumé.pdf" or "Report – May.pdf" get an ASCII fallback plus
+// the real name in UTF-8 (RFC 6266), which every browser uses.
+const disposition = (name) => {
+  const clean = `${name}`.replace(/["\\\r\n]/g, "");
+  const ascii = clean.normalize("NFKD").replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7e]/g, "");
+  return `inline; filename="${ascii || "file"}"; filename*=UTF-8''${encodeURIComponent(clean).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+};
+
 // 👉 Local driver
 const ROOT = path.resolve(__dirname, process.env.NODE_ENV === "test" ? "../../uploads-test" : "../../uploads");
 const localPath = (bucket, objectPath) => {
@@ -153,7 +162,7 @@ const gcs = {
         action: "read",
         expires: Date.now() + minutes * 60000,
         ...(downloadName
-          ? { responseDisposition: `inline; filename="${downloadName.replace(/["\\\r\n]/g, "")}"` }
+          ? { responseDisposition: disposition(downloadName) }
           : {}),
       });
     return url;
@@ -205,3 +214,4 @@ const gcs = {
 
 module.exports = process.env.STORAGE_DRIVER === "gcs" ? gcs : local;
 module.exports.drivers = { local, gcs };
+module.exports.disposition = disposition;

@@ -1,7 +1,8 @@
-const { GraphQLObjectType, GraphQLInputObjectType, GraphQLNonNull, GraphQLID, GraphQLInt, GraphQLFloat, GraphQLString, GraphQLList } = require("graphql");
+const { GraphQLObjectType, GraphQLInputObjectType, GraphQLNonNull, GraphQLID, GraphQLInt, GraphQLFloat, GraphQLString, GraphQLList, GraphQLBoolean } = require("graphql");
 const { models } = require("../../../database/models");
 const { UserType } = require("./people");
 const p = require("../../helpers/performance");
+const attachments = require("../../helpers/performanceAttachments");
 
 const { User, CompanyValue, PerformanceAgreement, PerformanceObjective, PerformanceAgreementValue, ImprovementPlanGoal, ImprovementPlanReview } = models;
 
@@ -12,6 +13,26 @@ const nn = (type) => new GraphQLNonNull(type);
 const list = (type) => nn(new GraphQLList(nn(type)));
 const iso = (field) => ({ type: GraphQLString, resolve: (r) => (r[field] ? new Date(r[field]).toISOString() : null) });
 const userOf = (field) => ({ type: UserType, resolve: (r) => (r[field] ? User.findByPk(r[field]) : null) });
+
+// 👉 Files attached to reviews and check-ins (helpers/performanceAttachments.js)
+
+const PerformanceAttachmentType = new GraphQLObjectType({
+  name: "PerformanceAttachment",
+  description: "A file attached to a performance review or an improvement plan check-in",
+  fields: {
+    id: { type: nn(GraphQLID) },
+    stage: { type: GraphQLString, description: "initial | final (agreement reviews)" },
+    side: { type: GraphQLString, description: "employee | manager: whose review it's in" },
+    objective_id: { type: GraphQLID, description: "The objective it supports, if tagged" },
+    name: { type: nn(GraphQLString) },
+    content_type: { type: nn(GraphQLString) },
+    size: { type: nn(GraphQLInt), description: "Bytes" },
+    url: { type: GraphQLString, description: "A link that works for 15 minutes" },
+    uploaded_by_name: { type: GraphQLString },
+    created_at: { type: nn(GraphQLString) },
+    can_remove: { type: nn(GraphQLBoolean), description: "Yours, and your review is still open" },
+  },
+});
 
 // 👉 Settings
 
@@ -139,6 +160,14 @@ const PerformanceAgreementType = new GraphQLObjectType({
       },
     },
     objective_count: { type: nn(GraphQLInt), resolve: (a) => PerformanceObjective.count({ where: { agreement_id: a.id } }) },
+    attachments: {
+      type: list(PerformanceAttachmentType),
+      description: "Files in the reviews: your own, the other side's once they've submitted that stage, all of them for HR",
+      resolve: async (a, _, context) => {
+        const ctx = await context();
+        return Promise.all((await attachments.forAgreement(ctx, a)).map((att) => attachments.view(ctx, att, a)));
+      },
+    },
     createdAt: iso("createdAt"),
   }),
 });
@@ -213,6 +242,13 @@ const ImprovementPlanReviewType = new GraphQLObjectType({
     notes: { type: nn(GraphQLString) },
     reviewed_by: userOf("reviewed_by"),
     createdAt: iso("createdAt"),
+    attachments: {
+      type: list(PerformanceAttachmentType),
+      resolve: async (r, _, context) => {
+        const ctx = await context();
+        return Promise.all((await attachments.forPlanReview(r)).map((att) => attachments.view(ctx, att)));
+      },
+    },
   },
 });
 
@@ -352,6 +388,7 @@ const ImprovementPlanInput = new GraphQLInputObjectType({
 });
 
 module.exports = {
+  PerformanceAttachmentType,
   PerformanceSettingsType,
   CompanyValueType,
   PerformanceObjectiveType,

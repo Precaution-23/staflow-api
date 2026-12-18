@@ -12,6 +12,7 @@ module.exports = {
     notes: { type: new g.GraphQLNonNull(g.GraphQLString) },
     outcome: { type: g.GraphQLString },
     outcome_notes: { type: g.GraphQLString },
+    file_ids: { type: new g.GraphQLList(new g.GraphQLNonNull(g.GraphQLID)), description: "Up to 5 files you uploaded (area performance) for this check-in" },
   },
   async resolve(_, { id, ...args }, context) {
     const ctx = await context();
