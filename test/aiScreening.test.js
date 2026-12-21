@@ -43,7 +43,7 @@ const answer = (body = ANSWER, extra = {}) => ({
   ...extra,
 });
 
-const SETTINGS = "enabled consent_at consent_by { id } monthly_limit used_this_month model";
+const SETTINGS = "available enabled consent_at consent_by { id } monthly_limit used_this_month model";
 const SCREENING = "status score summary requirements { requirement must_have met evidence } strengths gaps cv_readable error requested_by { id }";
 const screeningOf = async (id) => ok(await api.gql(`query ($id: ID!) { jobApplication(id: $id) { screening { ${SCREENING} } } }`, { id }, owner())).jobApplication.screening;
 const setAi = (enabled, agree, token = owner()) =>
@@ -308,4 +308,31 @@ test("turned off, nothing is checked and Re-check refuses", async () => {
   assert.equal(await screeningOf(application.id), null);
   assert.match(err(await api.gql(`mutation ($id: ID!) { screenJobApplication(id: $id) { status } }`, { id: application.id }, owner())), /Turn on AI screening/);
   assert.equal(calls.length, 0);
+});
+
+test("with no Claude key on the server, AI screening is unavailable and can't be turned on, even where a company turned it on", async () => {
+  ok(await setAi(true, true));
+  const saved = { key: process.env.ANTHROPIC_API_KEY, token: process.env.ANTHROPIC_AUTH_TOKEN };
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_AUTH_TOKEN;
+  aiScreening.setClient(null);
+  try {
+    const settings = ok(await api.gql(`query { aiScreeningSettings { ${SETTINGS} } }`, {}, owner())).aiScreeningSettings;
+    assert.equal(settings.available, false);
+    assert.equal(settings.enabled, false);
+    const notice = ok(await api.gql(`query ($s: String!) { openJobVacancy(slug: $s) { ai_screening_notice } }`, { s: vacancy.slug })).openJobVacancy.ai_screening_notice;
+    assert.equal(notice, false);
+
+    const application = await apply();
+    await aiScreening.idle();
+    assert.equal(await screeningOf(application.id), null);
+    assert.match(err(await api.gql(`mutation ($id: ID!) { screenJobApplication(id: $id) { status } }`, { id: application.id }, owner())), /Turn on AI screening/);
+    assert.match(err(await api.gql(`mutation ($id: ID!) { screenJobApplications(job_vacancy_id: $id) }`, { id: vacancy.id }, owner())), /Turn on AI screening/);
+
+    ok(await setAi(false));
+    assert.equal(err(await setAi(true, true)), "AI screening isn't available yet");
+  } finally {
+    if (saved.key !== undefined) process.env.ANTHROPIC_API_KEY = saved.key;
+    if (saved.token !== undefined) process.env.ANTHROPIC_AUTH_TOKEN = saved.token;
+  }
 });

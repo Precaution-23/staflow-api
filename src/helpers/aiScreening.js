@@ -40,6 +40,12 @@ const setClient = (c) => {
   client = c;
 };
 
+// Whether this server can reach Claude: a key is set (or a test put in a
+// client). Without one, AI screening is off for every company and Settings
+// says it's coming soon, whatever a company chose.
+const available = () => !!(client || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+const isOn = (company) => !!company?.ai_screening_enabled && available();
+
 // ---------------------------------------------------------------------------
 // Settings and the monthly allowance
 // ---------------------------------------------------------------------------
@@ -61,7 +67,8 @@ const usedThisMonth = (companyId) =>
 async function settings(companyId) {
   const company = await Company.findByPk(companyId);
   return {
-    enabled: !!company.ai_screening_enabled,
+    available: available(),
+    enabled: isOn(company),
     consent_at: company.ai_screening_consent_at,
     consent_by: company.ai_screening_consent_by,
     monthly_limit: monthlyLimit(company),
@@ -73,6 +80,7 @@ async function settings(companyId) {
 // Turns it on (with the terms agreed) or off
 async function setEnabled(ctx, { enabled, agree }) {
   const company = await Company.findByPk(ctx.user.company_id);
+  if (enabled && !available()) throw new Error("AI screening isn't available yet");
   if (enabled && !company.ai_screening_enabled) {
     if (agree !== true) throw new Error("Agree to the terms to turn on AI screening");
     await company.update({ ai_screening_enabled: true, ai_screening_consent_at: new Date(), ai_screening_consent_by: ctx.user.id });
@@ -350,7 +358,7 @@ function tidy(result) {
  */
 async function screen(application, { requestedBy = null, auto = false } = {}) {
   const company = await Company.findByPk(application.company_id);
-  if (!company?.ai_screening_enabled) {
+  if (!isOn(company)) {
     if (auto) return null;
     throw new Error("Turn on AI screening in Settings → Hiring first");
   }
@@ -439,6 +447,8 @@ module.exports = {
   INSTRUCTIONS,
   REQUIREMENTS_INSTRUCTIONS,
   SCHEMA,
+  available,
+  isOn,
   settings,
   setEnabled,
   cleanRequirements,

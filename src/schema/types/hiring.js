@@ -412,7 +412,7 @@ const PublicJobVacancyType = new GraphQLObjectType({
     ai_screening_notice: {
       type: nn(GraphQLBoolean),
       description: "The company uses AI screening: the form should say AI may help review applications",
-      resolve: async (v) => !!(await models.Company.findByPk(v.company_id))?.ai_screening_enabled,
+      resolve: async (v) => require("../../helpers/aiScreening").isOn(await models.Company.findByPk(v.company_id)),
     },
   }),
 });
@@ -549,7 +549,8 @@ const JobApplicationScreeningType = new GraphQLObjectType({
 const AiScreeningSettingsType = new GraphQLObjectType({
   name: "AiScreeningSettingsType",
   fields: {
-    enabled: { type: nn(GraphQLBoolean) },
+    available: { type: nn(GraphQLBoolean), description: "This server can run AI screening (a Claude key is set up). When false, it is off for everyone" },
+    enabled: { type: nn(GraphQLBoolean), description: "On for this company (needs available)" },
     consent_at: { ...date("consent_at"), description: "When the terms were agreed" },
     consent_by: userById("consent_by"),
     monthly_limit: { type: nn(GraphQLInt), description: "AI checks included each calendar month" },

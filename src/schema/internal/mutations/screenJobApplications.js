@@ -15,7 +15,7 @@ module.exports = {
   async resolve(_, args, context) {
     const { user } = await needHR(context, "run AI screening");
     const company = await Company.findByPk(user.company_id);
-    if (!company.ai_screening_enabled) throw new Error("Turn on AI screening in Settings → Hiring first");
+    if (!aiScreening.isOn(company)) throw new Error("Turn on AI screening in Settings → Hiring first");
     const vacancy = await JobVacancy.findByPk(args.job_vacancy_id);
     if (!vacancy) throw new Error("Job opening not found");
 
