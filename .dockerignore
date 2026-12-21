@@ -1,0 +1,11 @@
+node_modules
+.git
+.env
+.env.*
+uploads
+uploads-test
+mail
+test
+gcs-key.json
+*.log
+.DS_Store
