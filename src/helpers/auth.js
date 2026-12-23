@@ -98,7 +98,10 @@ const resetLimits = () => attempts.clear();
 
 // 👉 Sessions: a short access token and a refresh token that changes each
 // time it's used. Runs as the user's company.
+// The rest of the request is theirs too: the session's own fields (their
+// photo's link) ask who's signed in.
 async function startSession(user, { userAgent, family } = {}) {
+  tenancy.switchTo({ companyId: user.company_id, userId: user.id }, () => {});
   const refresh = await issueToken(user, "refresh", { family: family ?? crypto.randomUUID(), userAgent });
   return {
     access_token: signAccess(user),

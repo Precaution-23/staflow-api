@@ -349,3 +349,36 @@ test("the owner's welcome email and every invite point to the company's own sign
   const invite = await waitForEmail(email, "invite");
   assert.ok(invite.html.includes(link));
 });
+
+test("every way of signing in works for someone with a photo, whose link only signed-in people get", async () => {
+  const WITH_PHOTO = "access_token refresh_token user { id avatar { id url } }";
+  const photo = (res, field, what) => {
+    assert.equal(res.errors, undefined, `${what}: ${JSON.stringify(res.errors)}`);
+    assert.match(res.data[field].user.avatar.url, /^http/, what);
+    return res.data[field];
+  };
+  const one = await signUp();
+  const cid = Number(one.company.id);
+  await tenancy.runAs({ companyId: cid }, async () => {
+    const file = await models.File.create({ bucket: "private", path: `c/${cid}/me.png`, area: "avatar", owner_type: "user", owner_id: one.user.id, original_name: "me.png", content_type: "image/png", status: "ready" });
+    await models.User.update({ avatar_file_id: file.id }, { where: { id: one.user.id } });
+  });
+  const signIn = (p) => api.gql(`mutation ($e: String!, $p: String!) { signIn(email: $e, password: $p) { ${WITH_PHOTO} } }`, { e: one.email, p });
+
+  const session = photo(await signIn("Correct-Horse-7"), "signIn", "sign in");
+  const next = photo(await api.gql(`mutation ($t: String!) { refreshSession(refresh_token: $t) { ${WITH_PHOTO} } }`, { t: session.refresh_token }), "refreshSession", "refresh");
+  const url = (await api.gql(`mutation ($t: String!) { handOffSession(refresh_token: $t) }`, { t: next.refresh_token }, next.access_token)).data.handOffSession;
+  const code = url.split("#").pop();
+  photo(await api.gql(`mutation ($c: String!) { redeemHandOff(code: $c) { ${WITH_PHOTO} } }`, { c: code }), "redeemHandOff", "hand-off");
+  await api.gql(`mutation ($e: String!) { forgotPassword(email: $e) }`, { e: one.email });
+  photo(await api.gql(`mutation ($t: String!) { resetPassword(token: $t, password: "New-Kettle-42") { ${WITH_PHOTO} } }`, { t: await linkToken(one.email, "resetPassword") }), "resetPassword", "reset");
+
+  // A wrong password still gets nothing
+  assert.match((await signIn("Wrong-Horse-7")).errors[0].message, /Incorrect email or password/);
+
+  // Once the subscription has ended they can still sign in, to the page that says so
+  await tenancy.runAs({ companyId: cid }, () => models.Company.update({ trial_ends_at: "2020-01-01" }, { where: { id: cid } }));
+  const ended = photo(await signIn("New-Kettle-42"), "signIn", "ended");
+  assert.match((await api.gql("{ me { avatar { url } } }", {}, ended.access_token)).data.me.avatar.url, /^http/);
+  assert.ok((await api.gql("{ departments { id } }", {}, ended.access_token)).errors, "the rest still refuses");
+});
