@@ -1,9 +1,9 @@
 const { sequelize, models } = require("../../database/models");
 
-const { Role, UserRole, DepartmentMember, Department, File } = models;
+const { Role, UserRole, DepartmentMember, Department, File, EmployeeProfile } = models;
 
-// A list of people shows each one's roles, departments and photo. Looked up
-// one person at a time that's three queries each; asPage() puts the list on
+// A list of people shows each one's roles, departments, job and photo. Looked
+// up one person at a time that's a query each per person; asPage() puts the list on
 // every person in it, so the first who needs their roles loads everyone's
 // at once. Nothing is loaded until a field asks for it.
 
@@ -43,6 +43,8 @@ function asPage(users) {
         "user_id",
       ),
     ),
+    // user id → profile (their job)
+    profiles: once(async () => new Map((await EmployeeProfile.findAll({ where: { user_id: ids } })).map((p) => [p.user_id, p]))),
     // file id → photo
     avatars: once(async () => {
       const files = await File.findAll({ where: { id: users.map((u) => u.avatar_file_id).filter(Boolean) } });

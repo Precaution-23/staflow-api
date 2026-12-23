@@ -107,7 +107,7 @@ const PerformanceAgreementType = new GraphQLObjectType({
   fields: () => ({
     id: { type: nn(GraphQLID) },
     employee: { type: nn(UserType), resolve: (a) => User.findByPk(a.employee_id) },
-    manager: userOf("manager_id"),
+    manager: { ...userOf("manager_id"), resolve: (a, ...rest) => (a.page ? a.page.managerOf(a) : userOf("manager_id").resolve(a, ...rest)) },
     period_year: { type: nn(GraphQLInt) },
     role: { type: GraphQLString, description: "Their role for the year" },
     status: { type: nn(GraphQLString), description: "draft | sent | active | completed" },
@@ -154,12 +154,12 @@ const PerformanceAgreementType = new GraphQLObjectType({
       type: nn(GraphQLInt),
       description: "Weighted progress across objectives, 0 to 100",
       resolve: async (a) => {
-        const objectives = await PerformanceObjective.findAll({ where: { agreement_id: a.id } });
+        const objectives = a.page ? await a.page.objectivesOf(a) : await PerformanceObjective.findAll({ where: { agreement_id: a.id } });
         const total = objectives.reduce((s, o) => s + o.weight, 0);
         return total ? Math.round(objectives.reduce((s, o) => s + o.weight * o.progress, 0) / total) : 0;
       },
     },
-    objective_count: { type: nn(GraphQLInt), resolve: (a) => PerformanceObjective.count({ where: { agreement_id: a.id } }) },
+    objective_count: { type: nn(GraphQLInt), resolve: async (a) => (a.page ? (await a.page.objectivesOf(a)).length : PerformanceObjective.count({ where: { agreement_id: a.id } })) },
     attachments: {
       type: list(PerformanceAttachmentType),
       description: "Files in the reviews: your own, the other side's once they've submitted that stage, all of them for HR",

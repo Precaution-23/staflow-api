@@ -22,6 +22,7 @@ const { Op } = require("sequelize");
 const { models, sequelize } = require("../../database/models");
 const RequestError = require("../utils/RequestError");
 const pay = require("./pay");
+const { asPage } = require("./peoplePage");
 const { todayIn } = require("./attendance");
 
 const { TaxTable, PayrollPerson, PayItem, UserPayItem, User, EmployeeProfile, Compensation } = models;
@@ -292,7 +293,7 @@ const basicOf = (salary) => (salary && salary.pay_per === "month" && `${salary.c
  */
 async function people({ userId = null } = {}) {
   const where = userId ? { id: userId } : { status: "active" };
-  const users = await User.findAll({ where, order: [["first_name", "ASC"], ["last_name", "ASC"]] });
+  const users = asPage(await User.findAll({ where, order: [["first_name", "ASC"], ["last_name", "ASC"]] }));
   const ids = users.map((u) => u.id);
   if (!ids.length) return [];
   const [rows, profiles, comps, given, items] = await Promise.all([

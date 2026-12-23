@@ -3,7 +3,7 @@ const { Op } = require("sequelize");
 const { models } = require("../../database/models");
 const RequestError = require("../utils/RequestError");
 const { withSubDepartments } = require("./documents");
-const { managerOf } = require("./orgChart");
+const { managersOfAll } = require("./orgChart");
 const pay = require("./pay");
 const performance = require("./performance");
 
@@ -159,9 +159,10 @@ const withData = (charts) => charts.filter((c) => c && c.labels.length && c.seri
 // Was someone on the books on this day?
 const employedOn = (p, d) => p.started <= d && (!p.left_on || p.left_on >= d);
 
-async function peopleReport({ department_id }) {
+async function peopleReport({ department_id, staff }) {
   const people = await staff(department_id);
-  const managers = await Promise.all(people.map((p) => managerOf(p.user.id)));
+  const managerOf = await managersOfAll();
+  const managers = people.map((p) => managerOf.get(p.user.id) ?? null);
   const managerIds = [...new Set(managers.filter(Boolean))];
   const managerNames = new Map((await User.findAll({ where: { id: managerIds } })).map((u) => [u.id, u.fullName()]));
   const today = day(new Date());
@@ -208,7 +209,7 @@ async function peopleReport({ department_id }) {
   };
 }
 
-async function headcountReport({ to, department_id }) {
+async function headcountReport({ to, department_id, staff }) {
   const people = await staff(department_id);
   const on = people.filter((p) => employedOn(p, to));
   const byDept = new Map();
@@ -252,7 +253,7 @@ async function headcountReport({ to, department_id }) {
   };
 }
 
-async function joinersLeaversReport({ from, to, department_id }) {
+async function joinersLeaversReport({ from, to, department_id, staff }) {
   const people = await staff(department_id);
   const rows = [];
   for (const p of people) {
@@ -296,7 +297,7 @@ async function joinersLeaversReport({ from, to, department_id }) {
   };
 }
 
-async function timeOffReport({ from, to, department_id }) {
+async function timeOffReport({ from, to, department_id, staff }) {
   const people = await staff(department_id);
   const ids = people.map((p) => p.user.id);
   const [types, requests] = await Promise.all([
@@ -347,7 +348,7 @@ async function timeOffReport({ from, to, department_id }) {
   };
 }
 
-async function payReport({ from, to, department_id }) {
+async function payReport({ from, to, department_id, staff }) {
   const people = (await staff(department_id)).filter((p) => p.user.status === "active");
   const ids = people.map((p) => p.user.id);
   const [entries, enrolments] = await Promise.all([Compensation.findAll({ where: { user_id: ids } }), UserBenefit.findAll({ where: { user_id: ids } })]);
@@ -427,7 +428,7 @@ async function payReport({ from, to, department_id }) {
 
 const STAGE_TITLES = { none: "No agreement", draft: "Draft", sent: "Waiting to be agreed", mid_year: "Mid-year review", year_end: "Year-end review", completed: "Completed" };
 
-async function performanceReport({ to, department_id }) {
+async function performanceReport({ to, department_id, staff }) {
   const year = moment(to).year();
   const people = (await staff(department_id)).filter((p) => p.user.status === "active");
   const agreements = await PerformanceAgreement.findAll({ where: { period_year: year, employee_id: people.map((p) => p.user.id) } });
@@ -495,7 +496,7 @@ async function performanceReport({ to, department_id }) {
 // statuses in helpers/attendanceTeam.js. Days before someone started or
 // after they left don't count.
 const MAX_ATTENDANCE_DAYS = 366;
-async function attendanceReport({ from, to, department_id, company }) {
+async function attendanceReport({ from, to, department_id, company, staff }) {
   const team = require("./attendanceTeam");
   if (moment(to).diff(moment(from), "days") + 1 > MAX_ATTENDANCE_DAYS) throw fail("from", "Choose a year or less");
   const people = (await staff(department_id)).filter((p) => p.started <= to && (!p.left_on || p.left_on >= from));
@@ -686,14 +687,15 @@ const BUILDERS = {
   hiring: hiringReport,
 };
 
-async function run(ctx, { key, from, to, department_id }) {
+// (`staff`: how to get the people; the overview shares one load of them)
+async function run(ctx, { key, from, to, department_id }, load = staff) {
   ctx.need("reports.view", "see reports");
   const meta = REPORTS.find((r) => r.key === key);
   if (!meta) throw new Error("There's no such report");
   for (const k of meta.needs) ctx.need(k, `see the ${meta.title.toLowerCase()} report`);
   if (meta.module && !ctx.hasModule(meta.module)) throw fail("key", `${meta.title} isn't part of your company's StaFlow plan`);
   const filters = { ...cleanFilters({ from, to }), department_id: department_id ? Number(department_id) : null };
-  const out = await BUILDERS[key]({ ...filters, company: ctx.company });
+  const out = await BUILDERS[key]({ ...filters, company: ctx.company, staff: load });
   return { key, title: meta.title, description: meta.description, from: filters.from, to: filters.to, ...out, charts: withData(out.charts ?? []) };
 }
 
@@ -705,11 +707,14 @@ async function run(ctx, { key, from, to, department_id }) {
 async function overview(ctx, { from, to, department_id }) {
   ctx.need("reports.view", "see reports");
   const out = [];
+  // Nearly every report starts from the same people
+  let people = null;
+  const once = (id) => (people ??= staff(id));
   for (const meta of available(ctx)) {
     try {
       // The attendance report covers a year at most
       const f = meta.key === "attendance" && from && to && moment(to).diff(moment(from), "days") > 365 ? moment(to).subtract(1, "year").add(1, "day").format("YYYY-MM-DD") : from;
-      const r = await run(ctx, { key: meta.key, from: f, to, department_id });
+      const r = await run(ctx, { key: meta.key, from: f, to, department_id }, once);
       out.push({ key: meta.key, title: meta.title, description: meta.description, icon: meta.icon, from: r.from, to: r.to, summary: r.summary, chart: r.charts[0] ?? null });
     } catch (e) {
       if (process.env.NODE_ENV !== "test") console.warn(`Report overview: ${meta.key} failed`, e.message);

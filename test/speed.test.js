@@ -74,3 +74,70 @@ test("the fields of one query share one look-up of who's calling", async () => {
   const two = await counted(() => app.gql("query B { signingToDoCount onboardingToDoCount }", {}, token));
   assert.equal(two.n, one.n + 1);
 });
+
+test("everyone's managers at once are the same as one at a time", async () => {
+  const { managerOf, managersOfAll, reportsOf } = require("../src/helpers/orgChart");
+  await tenancy.runAs({ companyId: owner.company_id, userId: owner.id }, async () => {
+    const base = { company_id: owner.company_id };
+    // Top (led) > Middle (no lead) > Low (led by someone whose main department it is)
+    const top = await models.Department.create({ ...base, name: "Top" });
+    const middle = await models.Department.create({ ...base, name: "Middle", parent_id: top.id });
+    const low = await models.Department.create({ ...base, name: "Low", parent_id: middle.id });
+    const person = (n) => models.User.create({ ...base, email: `m-${n}@example.com`, first_name: n, last_name: "Chart", status: "active" });
+    const [boss, mid, lead, staff, nobody] = await Promise.all(["Boss", "Mid", "Lead", "Staff", "Nobody"].map(person));
+    const join = (u, d, is_lead = false, is_primary = true) => models.DepartmentMember.create({ ...base, user_id: u.id, department_id: d.id, is_lead, is_primary });
+    await join(boss, top, true);
+    await join(mid, middle);
+    await join(lead, low, true);
+    await join(staff, low);
+    await join(staff, top, false, false);
+    const all = await managersOfAll();
+    for (const u of await models.User.findAll()) assert.equal(all.get(u.id) ?? null, await managerOf(u.id), u.first_name);
+    assert.equal(all.get(boss.id), null);
+    assert.equal(all.get(mid.id), boss.id);
+    assert.equal(all.get(lead.id), boss.id);
+    assert.equal(all.get(staff.id), lead.id);
+    assert.equal(all.get(nobody.id) ?? null, null);
+    assert.deepEqual(await reportsOf(lead.id), [staff.id]);
+  });
+});
+
+const LISTS = {
+  payrollPeople: `{ payrollPeople { user { id full_name job { job_title } } issues } }`,
+  payOverview: `{ payOverview { user { id full_name job { job_title } } benefit_count } }`,
+  performanceRoster: `{ performanceRoster(year: 2026, scope: "all") { user { id job { job_title } } agreement { id progress objective_count manager { id full_name } } } }`,
+  reportsOverview: `{ reportsOverview(from: "2026-01-01", to: "2026-12-31") { key summary { label value } } }`,
+};
+test("payroll, pay, performance and reports take no more queries as a company grows", async () => {
+  const before = {};
+  for (const [k, q] of Object.entries(LISTS)) {
+    const r = await counted(() => app.gql(q, {}, token));
+    assert.equal(r.result.errors, undefined, JSON.stringify(r.result.errors));
+    before[k] = r.n;
+  }
+  await tenancy.runAs({ companyId: owner.company_id, userId: owner.id }, async () => {
+    const dept = await models.Department.findOne({ where: { name: "Top" } });
+    for (let i = 0; i < 6; i += 1) {
+      const base = { company_id: owner.company_id };
+      const u = await models.User.create({ ...base, email: `g${i}@example.com`, first_name: `G${i}`, last_name: "Grow", status: "active" });
+      await models.DepartmentMember.create({ ...base, user_id: u.id, department_id: dept.id, is_primary: true });
+    }
+  });
+  for (const [k, q] of Object.entries(LISTS)) {
+    const r = await counted(() => app.gql(q, {}, token));
+    assert.ok(r.n <= before[k], `${k}: ${before[k]} then ${r.n}`);
+  }
+});
+
+test("the pay overview counts every benefit that covers someone today", async () => {
+  const base = { company_id: owner.company_id };
+  await tenancy.runAs({ companyId: owner.company_id, userId: owner.id }, async () => {
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const names = ["Health", "Pension", "Gym", "Old", "Later"];
+    const made = await Promise.all(names.map((name) => models.Benefit.create({ ...base, name, category: "other" })));
+    const dates = [{}, { coverage_start: day(-30) }, { coverage_start: day(-30), coverage_end: day(30) }, { coverage_end: day(-5) }, { coverage_start: day(5) }];
+    for (const [i, b] of made.entries()) await models.UserBenefit.create({ ...base, user_id: owner.id, benefit_id: b.id, ...dates[i] });
+  });
+  const { data } = await app.gql(LISTS.payOverview, {}, token);
+  assert.equal(data.payOverview.find((r) => r.user.id === String(owner.id)).benefit_count, 3);
+});

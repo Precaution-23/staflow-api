@@ -3,6 +3,7 @@ const { Op } = require("sequelize");
 const { models, sequelize } = require("../../database/models");
 const RequestError = require("../utils/RequestError");
 const tenancy = require("../utils/tenancy");
+const { asPage } = require("./peoplePage");
 const { managerOf, reportsOf } = require("./orgChart");
 const { sendQuietly, webUrl } = require("./email");
 
@@ -470,6 +471,25 @@ function agreementView(ctx, a) {
 // Lists
 // ---------------------------------------------------------------------------
 
+// A list of agreements shows each one's objectives and manager: loaded for
+// the whole list the first time one is asked for (as helpers/peoplePage.js)
+function asAgreementPage(agreements) {
+  let objectives = null;
+  let managers = null;
+  const page = {
+    objectivesOf: async (a) => {
+      objectives ??= PerformanceObjective.findAll({ where: { agreement_id: agreements.map((x) => x.id) } }).then((rows) => Map.groupBy(rows, (o) => o.agreement_id));
+      return (await objectives).get(a.id) ?? [];
+    },
+    managerOf: async (a) => {
+      managers ??= User.findAll({ where: { id: [...new Set(agreements.map((x) => x.manager_id).filter(Boolean))] } }).then((rows) => new Map(rows.map((u) => [u.id, u])));
+      return (await managers).get(a.manager_id) ?? null;
+    },
+  };
+  for (const a of agreements) a.page = page;
+  return agreements;
+}
+
 /**
  * People and their agreement for a year. scope "team": the caller's reports
  * (and anyone whose agreement names them as manager); "all": everyone (HR).
@@ -496,6 +516,8 @@ async function roster(ctx, { year, scope = "team", status, search, department_id
     users = users.filter((u) => inDept.has(u.id));
   }
   if (scope === "all") users = users.filter((u) => !u.is_owner || agreements.some((a) => a.employee_id === u.id));
+  asPage(users);
+  asAgreementPage(agreements);
   const byUser = new Map(agreements.map((a) => [a.employee_id, a]));
   let rows = users.map((user) => ({ user, agreement: byUser.get(user.id) ?? null }));
   if (status === "none") rows = rows.filter((r) => !r.agreement);

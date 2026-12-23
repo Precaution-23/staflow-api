@@ -1,6 +1,7 @@
 const moment = require("moment");
 const { Op } = require("sequelize");
 const { models, sequelize } = require("../../database/models");
+const { asPage } = require("./peoplePage");
 const RequestError = require("../utils/RequestError");
 const { isManagerOf } = require("./orgChart");
 
@@ -279,9 +280,11 @@ async function overview({ search, department_id }) {
   }
   const ids = users.map((u) => u.id);
   const [entries, enrolments] = await Promise.all([Compensation.findAll({ where: { user_id: ids } }), UserBenefit.findAll({ where: { user_id: ids } })]);
-  return users.map((user) => {
-    const { current, upcoming } = currentAndUpcoming(entries.filter((e) => e.user_id === user.id));
-    return { user, current, upcoming, benefit_count: enrolments.filter((b) => b.user_id === user.id && covering(b)).length };
+  const entriesOf = Map.groupBy(entries, (e) => e.user_id);
+  const enrolmentsOf = Map.groupBy(enrolments, (b) => b.user_id);
+  return asPage(users).map((user) => {
+    const { current, upcoming } = currentAndUpcoming(entriesOf.get(user.id) ?? []);
+    return { user, current, upcoming, benefit_count: (enrolmentsOf.get(user.id) ?? []).filter((b) => covering(b)).length };
   });
 }
 

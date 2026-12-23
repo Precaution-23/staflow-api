@@ -31,7 +31,11 @@ const personal = (type, resolve) => ({
 });
 
 // (null: loaded with the person, and they have none)
-const profileOf = (user) => (user.profile !== undefined ? user.profile : EmployeeProfile.findOne({ where: { user_id: user.id } }));
+const profileOf = async (user) => {
+  if (user.profile !== undefined) return user.profile;
+  if (user.page) return (await user.page.profiles()).get(user.id) ?? null;
+  return EmployeeProfile.findOne({ where: { user_id: user.id } });
+};
 
 const JobType = new GraphQLObjectType({
   name: "Job",
