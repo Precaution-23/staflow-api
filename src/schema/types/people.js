@@ -30,7 +30,8 @@ const personal = (type, resolve) => ({
   },
 });
 
-const profileOf = (user) => user.profile ?? EmployeeProfile.findOne({ where: { user_id: user.id } });
+// (null: loaded with the person, and they have none)
+const profileOf = (user) => (user.profile !== undefined ? user.profile : EmployeeProfile.findOne({ where: { user_id: user.id } }));
 
 const JobType = new GraphQLObjectType({
   name: "Job",
@@ -102,12 +103,16 @@ const UserType = new GraphQLObjectType({
     email_verified: { ...nnBool, resolve: (u) => !!u.email_verified_at },
     avatar: {
       type: FileType,
-      resolve: (u) => (u.avatar_file_id ? File.findByPk(u.avatar_file_id) : null),
+      resolve: async (u) => {
+        if (!u.avatar_file_id) return null;
+        return u.page ? (await u.page.avatars()).get(u.avatar_file_id) ?? null : File.findByPk(u.avatar_file_id);
+      },
     },
     job: { type: new GraphQLNonNull(JobType), resolve: async (u) => (await profileOf(u)) ?? {} },
     departments: {
       type: list(MembershipType),
-      resolve: (u) =>
+      resolve: async (u) =>
+        u.page ? (await u.page.departments()).get(u.id) ?? [] :
         DepartmentMember.findAll({
           where: { user_id: u.id },
           include: [Department],

@@ -96,8 +96,10 @@ app.use(
   "/graphql",
   express.json({ limit: "15mb" }),
   errorsAre200,
-  graphqlHTTP((req) => {
-    const request = {};
+  graphqlHTTP((req, _res, params) => {
+    // Only queries share one look-up of who's calling (src/context.js).
+    // Anything that mentions a mutation doesn't.
+    const request = { reads: !/\bmutation\b/.test(`${params?.query ?? ""}`) };
     return {
       schema,
       graphiql: process.env.NODE_ENV !== "production",

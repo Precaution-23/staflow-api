@@ -3,6 +3,7 @@ const { models } = require("../../database/models");
 const RequestError = require("../utils/RequestError");
 const a = require("./attendance");
 const { managerOf, reportsOf } = require("./orgChart");
+const { asPage } = require("./peoplePage");
 const { withDescendants } = require("./departments");
 const { holidaysBetween } = require("./timeOff");
 
@@ -81,11 +82,13 @@ async function peopleFor(ctx, departmentId = null) {
     ids = ids ? ids.filter((id) => members.includes(id)) : [...new Set(members)];
   }
   if (ids && !ids.length) return [];
-  return User.findAll({
+  const people = await User.findAll({
     // Staff added without a sign-in can't clock in, so aren't tracked
     where: { status: "active", signs_in: true, ...(ids ? { id: ids } : {}) },
+    include: [{ association: "profile" }],
     order: [["first_name", "ASC"], ["last_name", "ASC"]],
   });
+  return asPage(people);
 }
 
 // 👉 Statuses

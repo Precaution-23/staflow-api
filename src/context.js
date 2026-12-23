@@ -13,23 +13,39 @@ const { User, Company } = models;
 // When the company's subscription has ended (helpers/subscription.js)
 // every field refuses with subscription.ENDED, except the few the page
 // that says so needs, which call context({ whileEnded: true }).
-// `request` keeps the subscription for the rest of the request.
+//
+// `request` is kept for the rest of the request. A query asks who's calling
+// once and every field shares the answer (request.reads, set by the
+// server). A mutation asks each time, because it may have just changed the
+// user, their roles or the company.
 async function signedIn({ whileEnded = false } = {}, request = {}) {
   const auth = tenancy.current();
   if (!auth?.userId) throw new Error("Please sign in");
 
+  let caller;
+  if (request.reads) {
+    const key = `${auth.companyId}:${auth.userId}`;
+    request.callers ??= new Map();
+    if (!request.callers.has(key)) request.callers.set(key, whoIsCalling(auth, request));
+    caller = await request.callers.get(key);
+  } else caller = await whoIsCalling(auth, request);
+
+  if (!caller.subscription.active && !whileEnded) throw new Error(subscription.ENDED);
+  return caller;
+}
+
+async function whoIsCalling(auth, request) {
   const [user, company] = await Promise.all([User.findByPk(auth.userId), Company.findByPk(auth.companyId)]);
   if (!user || !company || user.status !== "active") throw new Error("Please sign in");
   if (company.status === "suspended") throw new Error("This company's StaFlow account is suspended");
   request.subscription ??= subscription.forCompany(company);
   const standing = await request.subscription;
-  if (!standing.active && !whileEnded) throw new Error(subscription.ENDED);
 
   // The plan's modules, kept for the rest of the request (helpers/plans.js)
   const modules = modulesOf(company);
   auth.modules = modules;
   // Only the plan's modules' permissions
-  const permissions = new Set(await user.permissions());
+  const permissions = new Set(await user.permissions(company));
   return {
     user,
     company,

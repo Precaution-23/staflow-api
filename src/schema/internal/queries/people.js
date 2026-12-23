@@ -2,6 +2,7 @@ const { GraphQLNonNull, GraphQLString, GraphQLInt, GraphQLID } = require("graphq
 const { Op } = require("sequelize");
 const { PeoplePageType } = require("../../types/people");
 const { withDescendants } = require("../../../helpers/departments");
+const { asPage } = require("../../../helpers/peoplePage");
 const { seesEveryone } = require("../../../helpers/roles");
 const { sequelize, models } = require("../../../../database/models");
 
@@ -62,6 +63,6 @@ module.exports = {
       subQuery: false,
       distinct: true,
     });
-    return { total: count, items: rows };
+    return { total: count, items: asPage(rows) };
   },
 };

@@ -141,12 +141,15 @@ async function requestModules() {
   const tenancy = require("../utils/tenancy");
   const store = tenancy.current();
   if (!store?.companyId) return null;
-  if (!store.modules) {
+  if (store.modules) return store.modules;
+  // Several fields of one query ask at the same moment: they share the look-up
+  const id = store.companyId;
+  if (store.asking?.id !== id) {
     const { models } = require("../../database/models");
-    const company = await models.Company.findByPk(store.companyId);
-    store.modules = company ? modulesOf(company) : new Set();
+    store.asking = { id, answer: models.Company.findByPk(id).then((c) => (c ? modulesOf(c) : new Set())) };
   }
-  return store.modules;
+  const modules = await store.asking.answer;
+  return (store.modules ??= modules);
 }
 
 // Throws unless the request's company has the module (no company: public,

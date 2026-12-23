@@ -20,6 +20,7 @@ module.exports = (sequelize, DataTypes) => {
 
     // Their roles, A to Z (the HR admin role first)
     async loadRoles() {
+      if (!this.roles && this.page) this.roles = (await this.page.roles()).get(this.id) ?? [];
       if (!this.roles) {
         const { Role } = sequelize.models;
         this.roles = await Role.findAll({
@@ -32,7 +33,8 @@ module.exports = (sequelize, DataTypes) => {
 
     // Everything they may do: the owner everything, others what their roles
     // add up to; either way only in the modules the company's plan has
-    async permissions() {
+    // (`company`: theirs, when the caller already has it)
+    async permissions(theirs = null) {
       const { KEYS } = require("../../src/helpers/permissions");
       const { modulesOf, permissionsIn } = require("../../src/helpers/plans");
       let keys = KEYS;
@@ -40,7 +42,7 @@ module.exports = (sequelize, DataTypes) => {
         const roles = await this.loadRoles();
         keys = [...new Set(roles.flatMap((r) => r.allPermissions()))].sort((a, b) => KEYS.indexOf(a) - KEYS.indexOf(b));
       }
-      const company = await sequelize.models.Company.findByPk(this.company_id);
+      const company = theirs ?? (await sequelize.models.Company.findByPk(this.company_id));
       return company ? permissionsIn(keys, modulesOf(company)) : keys;
     }
   }
