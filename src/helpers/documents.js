@@ -337,6 +337,12 @@ async function askToRead(company, doc, { who = null, skipId = null, reminder = f
   let people = who;
   if (!people) people = (await readStatus(doc)).filter((s) => !s.confirmed_at).map((s) => s.user);
   people = people.filter((u) => Number(u.id) !== Number(skipId));
+  // (without its name: it shows on locked screens)
+  await require("./push").push(people.map((u) => u.id), "reading", {
+    title: reminder ? "Still to read" : "Document to read",
+    body: "There's a document for you to read and confirm",
+    url: `/documents?open=${doc.id}`,
+  });
   for (const u of people) {
     await email().sendEmail(company, u.email, reminder ? "documentReadReminder" : "documentMustRead", {
       first_name: u.first_name,

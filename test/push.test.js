@@ -49,7 +49,7 @@ before(async () => {
 beforeEach(async () => {
   pushes.outbox.length = 0;
   await as(owner, () => models.PushSubscription.destroy({ where: {} }));
-  await as(owner, () => models.User.update({ push_muted: [] }, { where: {} }));
+  await as(owner, () => models.User.update({ push_muted: [], push_clock: false }, { where: {} }));
 });
 after(async () => {
   await api.close();
@@ -136,12 +136,12 @@ test("a document to sign says so without its name", async () => {
 test("a kind turned off stays quiet on every device", async () => {
   await turnOn(staff);
   const SET = `mutation ($k: String!, $on: Boolean!) { setPushKind(kind: $k, on: $on) { public_key muted } }`;
-  assert.deepEqual(ok(await api.gql(SET, { k: "announcements", on: false }, token(staff))).setPushKind, { public_key: keys.publicKey, muted: ["announcements"] });
+  assert.deepEqual(ok(await api.gql(SET, { k: "announcements", on: false }, token(staff))).setPushKind, { public_key: keys.publicKey, muted: ["announcements", "clock"] });
   await as(owner, () => pushes.push([staff.id], "announcements", { title: "x" }));
   assert.equal(pushes.outbox.length, 0);
   await as(owner, () => pushes.push([staff.id], "time_off", { title: "y" }));
   assert.equal(pushes.outbox.length, 1);
-  assert.deepEqual(ok(await api.gql(SET, { k: "announcements", on: true }, token(staff))).setPushKind.muted, []);
+  assert.deepEqual(ok(await api.gql(SET, { k: "announcements", on: true }, token(staff))).setPushKind.muted, ["clock"]);
   assert.ok((await api.gql(SET, { k: "nope", on: true }, token(staff))).errors);
 });
 
@@ -162,6 +162,92 @@ test("a phone that turned them off is forgotten; a service that's down isn't an 
     pushes.service.send = send;
   }
   assert.equal((await devices(staff)).length, 1);
+});
+
+test("surveys: opening one, and the reminder before it closes to those who haven't answered", async () => {
+  await turnOn(staff);
+  const surveys = require("../src/helpers/surveys");
+  const company = await as(owner, () => models.Company.findByPk(owner.company_id));
+  await as(owner, async () => {
+    const s = await models.Survey.create({ title: "Why are you leaving?", audience: "everyone", status: "draft", closes_on: "2099-03-05", created_by: owner.id });
+    await models.SurveyQuestion.create({ survey_id: s.id, type: "text", label: "Why?", position: 0 });
+    await surveys.open({ company, user: owner, need() {} }, s.id);
+    await settle();
+    await surveys.runDaily(owner.company_id, "2099-03-04");
+    await surveys.runDaily(owner.company_id, "2099-03-04");
+    assert.deepEqual(pushes.outbox.map((m) => [m.title, m.url]), [["New survey", `/surveys/${s.id}`], ["Survey closing soon", `/surveys/${s.id}`]]);
+  });
+  assert.ok(!JSON.stringify(pushes.outbox).includes("leaving"));
+});
+
+test("a must-read document says there's one to read, without its name", async () => {
+  await turnOn(staff);
+  await turnOn(owner);
+  const { askToRead } = require("../src/helpers/documents");
+  const company = await as(owner, () => models.Company.findByPk(owner.company_id));
+  await as(owner, () => askToRead(company, { id: 4, title: "Redundancy plan" }, { who: [staff, owner], skipId: owner.id }));
+  assert.deepEqual(pushes.outbox.map((m) => [m.title, m.url]), [["Document to read", "/documents?open=4"]]);
+  assert.ok(!JSON.stringify(pushes.outbox).includes("Redundancy"));
+});
+
+test("a payslip says which month, never how much", async () => {
+  await turnOn(staff);
+  await turnOn(owner);
+  const payRuns = require("../src/helpers/payRuns");
+  const { notifyReady } = require("../src/helpers/payslips");
+  const lines = payRuns.lines;
+  payRuns.lines = async () => [
+    { id: 1, included: true, net: 15931.9, user: staff },
+    { id: 2, included: false, net: 100, user: owner },
+  ];
+  try {
+    const company = await as(owner, () => models.Company.findByPk(owner.company_id));
+    await as(owner, () => notifyReady(company, { id: 1, period: "2026-12-01", pay_date: "2026-12-31" }));
+  } finally {
+    payRuns.lines = lines;
+  }
+  assert.equal(pushes.outbox.length, 1, "only people paid in the run");
+  const { title, body, url } = pushes.outbox[0];
+  assert.deepEqual([title, body, url], ["Payslip ready", "Your payslip for December 2026 is ready", "/payslips"]);
+});
+
+test("clock reminders: only for those who asked, when work starts and once it's over", async () => {
+  const { run } = require("../src/jobs/clockReminders");
+  await turnOn(staff);
+  await turnOn(owner);
+  const titles = () => pushes.outbox.splice(0).map((m) => m.title);
+  // Tuesday 2 March 2027, Accra time (the same as UTC); work is 08:00 to 17:00
+  const at = (time, day = "2027-03-02") => run(new Date(`${day}T${time}:00Z`));
+  await at("08:00");
+  assert.deepEqual(titles(), [], "off until asked for");
+
+  ok(await api.gql(`mutation { setPushKind(kind: "clock", on: true) { muted } }`, {}, token(staff)));
+  for (const t of ["07:50", "07:55", "08:00", "08:05", "08:10"]) await at(t);
+  assert.deepEqual(titles(), ["Time to clock in"], "once a day");
+  await at("08:00", "2027-03-13");
+  assert.deepEqual(titles(), [], "not on a Saturday");
+
+  // Clocked in: no morning one, but one after work, 10 minutes' grace later
+  const entry = await as(owner, () => models.AttendanceEntry.create({ user_id: staff.id, date: "2027-03-02", clock_in_at: "2027-03-02T07:40:00Z", in_where: "site" }));
+  await at("08:00");
+  assert.deepEqual(titles(), []);
+  for (const t of ["17:00", "17:05", "17:10", "17:15"]) await at(t);
+  assert.deepEqual(titles(), ["Still clocked in"]);
+  await as(owner, () => entry.update({ clock_out_at: "2027-03-02T17:02:00Z" }));
+  await at("17:10");
+  assert.deepEqual(titles(), []);
+
+  // On leave, or a public holiday
+  await as(owner, async () => {
+    const type = await models.TimeOffType.findOne();
+    await models.TimeOffRequest.create({ user_id: staff.id, type_id: type.id, start_date: "2027-03-03", end_date: "2027-03-03", days: 1, status: "approved", created_by: staff.id });
+    await models.PublicHoliday.create({ name: "Founders", date: "2027-03-04" });
+  });
+  await at("08:00", "2027-03-03");
+  await at("08:00", "2027-03-04");
+  assert.deepEqual(titles(), []);
+  await at("08:00", "2027-03-05");
+  assert.deepEqual(titles(), ["Time to clock in"], "back the day after");
 });
 
 test("turning an account off, or its sign-ins ending, stops its notifications", async () => {

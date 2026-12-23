@@ -60,6 +60,8 @@ module.exports = (sequelize, DataTypes) => {
       password_hash: DataTypes.STRING(100),
       // Kinds of notification they turned off (src/helpers/push.js)
       push_muted: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+      // Asked to be reminded to clock in and out
+      push_clock: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       first_name: { type: DataTypes.STRING(80), allowNull: false },
       last_name: { type: DataTypes.STRING(80), allowNull: false },
       avatar_file_id: DataTypes.INTEGER,

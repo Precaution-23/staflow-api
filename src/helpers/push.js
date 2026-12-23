@@ -15,7 +15,10 @@ const { PushSubscription, User } = models;
 //
 // In tests nothing is sent: messages collect in `outbox`.
 
-const KINDS = ["time_off", "approvals", "signing", "announcements"];
+const KINDS = ["time_off", "approvals", "signing", "reading", "payslips", "surveys", "announcements", "clock"];
+// Everything is on until turned off (users.push_muted), except reminders to
+// clock in and out, which people ask for (users.push_clock)
+const wants = (user, kind) => (kind === "clock" ? user.push_clock : !user.push_muted.includes(kind));
 const MAX_DEVICES = 10;
 const AT_ONCE = 25;
 
@@ -77,9 +80,9 @@ async function push(userIds, kind, message) {
     if (!publicKey()) return;
     const subscriptions = await PushSubscription.findAll({ where: { user_id: [...new Set(userIds.filter(Boolean).map(Number))] } });
     if (!subscriptions.length) return;
-    const people = await User.findAll({ where: { id: subscriptions.map((s) => s.user_id), status: "active" }, attributes: ["id", "push_muted"] });
-    const wants = new Set(people.filter((u) => !u.push_muted.includes(kind)).map((u) => u.id));
-    const to = subscriptions.filter((s) => wants.has(s.user_id));
+    const people = await User.findAll({ where: { id: subscriptions.map((s) => s.user_id), status: "active" }, attributes: ["id", "push_muted", "push_clock"] });
+    const wanted = new Set(people.filter((u) => wants(u, kind)).map((u) => u.id));
+    const to = subscriptions.filter((s) => wanted.has(s.user_id));
     for (let i = 0; i < to.length; i += AT_ONCE) {
       await Promise.all(to.slice(i, i + AT_ONCE).map((s) => sendTo(s, message, "normal")));
     }
@@ -88,7 +91,7 @@ async function push(userIds, kind, message) {
   }
 }
 
-const settings = (user) => ({ public_key: publicKey(), muted: user.push_muted });
+const settings = (user) => ({ public_key: publicKey(), muted: KINDS.filter((k) => !wants(user, k)) });
 
 // Turns notifications on for this browser. Someone else's before (a shared
 // phone): it's theirs now. hello: sends one straight away, so they see it work.
@@ -118,7 +121,8 @@ const forgetDevices = (userId, transaction) => PushSubscription.destroy({ where:
 
 async function setKind(user, kind, on) {
   if (!KINDS.includes(kind)) throw new Error("Unknown kind of notification");
-  await user.update({ push_muted: KINDS.filter((k) => (k === kind ? !on : user.push_muted.includes(k))) });
+  if (kind === "clock") await user.update({ push_clock: on });
+  else await user.update({ push_muted: KINDS.filter((k) => (k === kind ? !on : user.push_muted.includes(k))) });
   return settings(user);
 }
 

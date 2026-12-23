@@ -2,6 +2,7 @@ const cron = require("node-cron");
 const { cleanupPendingUploads } = require("../helpers/files");
 const { cleanupPendingSignups } = require("../helpers/signups");
 const daily = require("./daily");
+const clockReminders = require("./clockReminders");
 
 // Scheduled work, started with the API (server clock)
 const JOBS = [
@@ -22,6 +23,12 @@ const JOBS = [
     name: "Daily reminders",
     schedule: "2 * * * *",
     run: () => daily.dailyRun(),
+  },
+  {
+    // At each company's work hours, to the people who asked for them
+    name: "Clock-in reminders",
+    schedule: `*/${clockReminders.EVERY} * * * *`,
+    run: () => clockReminders.run(),
   },
 ];
 

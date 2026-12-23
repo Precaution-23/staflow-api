@@ -419,6 +419,12 @@ async function schedule(ctx, runId, kind) {
 async function notifyReady(company, run) {
   const email = require("./email");
   const lines = (await payRuns.lines(run.id)).filter((l) => l.included);
+  // (no amounts: it shows on locked screens)
+  await require("./push").push(lines.map((l) => l.user.id), "payslips", {
+    title: "Payslip ready",
+    body: `Your payslip for ${monthName(run.period)} is ready`,
+    url: "/payslips",
+  });
   for (const l of lines) {
     if (l.user.status !== "active") continue;
     await email

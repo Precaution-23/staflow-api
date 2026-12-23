@@ -5,6 +5,7 @@ const RequestError = require("../utils/RequestError");
 const tenancy = require("../utils/tenancy");
 const { departmentsAbove, withSubDepartments } = require("./documents");
 const { sendQuietly, webUrl } = require("./email");
+const { push } = require("./push");
 
 const { Survey, SurveyQuestion, SurveyParticipant, SurveyResponse, Department, DepartmentMember, User, Company } = models;
 
@@ -157,6 +158,11 @@ async function open(ctx, id) {
   if (s.closes_on && s.closes_on < todayIn(ctx.company)) throw fail("closes_on", "The closing day has passed. Choose a later one");
   await s.update({ status: "open", opened_at: new Date() });
   const people = await audienceOf(s);
+  push(people.map((u) => u.id), "surveys", {
+    title: "New survey",
+    body: `There's a survey for you to answer${s.closes_on ? ` by ${dayText(s.closes_on)}` : ""}`,
+    url: `/surveys/${s.id}`,
+  });
   for (const u of people) {
     sendQuietly(ctx.company, u.email, "surveyOpened", {
       first_name: u.first_name,
@@ -347,7 +353,13 @@ async function runDaily(companyId, today) {
       }
       if (!s.reminded_at && moment(s.closes_on).subtract(REMIND_BEFORE, "days").format("YYYY-MM-DD") <= today) {
         const done = new Set((await SurveyParticipant.findAll({ where: { survey_id: s.id } })).map((p) => p.user_id));
-        for (const u of (await audienceOf(s)).filter((x) => !done.has(x.id))) {
+        const waiting = (await audienceOf(s)).filter((x) => !done.has(x.id));
+        await push(waiting.map((u) => u.id), "surveys", {
+          title: "Survey closing soon",
+          body: `You haven't answered yet. It closes ${s.closes_on === today ? "today" : `on ${dayText(s.closes_on)}`}`,
+          url: `/surveys/${s.id}`,
+        });
+        for (const u of waiting) {
           reminded += 1;
           sendQuietly(company, u.email, "surveyReminder", {
             first_name: u.first_name,
