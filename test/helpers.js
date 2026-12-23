@@ -41,7 +41,8 @@ module.exports = { resetDb, makeCompany, unique };
 async function startServer() {
   const app = require("../src/server");
   const server = await new Promise((resolve) => {
-    const s = app.listen(0, () => resolve(s));
+    // 127.0.0.1 by name: otherwise another program here may hold the same port on it
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
   const url = `http://127.0.0.1:${server.address().port}`;
   // Links the API hands out point at this server

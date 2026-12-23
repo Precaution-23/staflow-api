@@ -1,6 +1,7 @@
 const moment = require("moment");
 const { Op } = require("sequelize");
 const { sequelize, models } = require("../../database/models");
+const { asPage } = require("./peoplePage");
 
 const {
   CompanyDocument,
@@ -124,7 +125,7 @@ async function confirmations(doc) {
 // [{ user, confirmed_at }]
 async function readStatus(doc) {
   const [people, confirmed] = await Promise.all([audienceOf(doc), confirmations(doc)]);
-  return people.map((user) => ({ user, confirmed_at: confirmed.get(user.id) ?? null }));
+  return asPage(people).map((user) => ({ user, confirmed_at: confirmed.get(user.id) ?? null }));
 }
 
 // Whoever adds a must-read document, switches it on, or uploads a version

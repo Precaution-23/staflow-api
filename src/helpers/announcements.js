@@ -1,6 +1,7 @@
 const { models } = require("../../database/models");
 const RequestError = require("../utils/RequestError");
 const { departmentsAbove, withSubDepartments } = require("./documents");
+const { asPage } = require("./peoplePage");
 const { sendQuietly, escapeHtml, webUrl } = require("./email");
 
 const { Announcement, AnnouncementRead, Department, DepartmentMember, User } = models;
@@ -96,7 +97,7 @@ async function readers(a) {
   const people = await audienceOf(a);
   const reads = await AnnouncementRead.findAll({ where: { announcement_id: a.id } });
   const at = new Map(reads.map((r) => [r.user_id, r.read_at]));
-  return people.map((user) => ({ user, read_at: at.get(user.id) ?? null }));
+  return asPage(people).map((user) => ({ user, read_at: at.get(user.id) ?? null }));
 }
 
 // Checks what HR typed. Returns the values to save.

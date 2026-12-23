@@ -11,6 +11,7 @@ const tenancy = require("./utils/tenancy");
 const { verifyAccess, verifyAdmin } = require("./helpers/jwt");
 const { signedIn } = require("./context");
 const fileRoutes = require("./routes/files");
+const appRoutes = require("./routes/app");
 
 const app = express();
 
@@ -75,6 +76,7 @@ app.use((req, _res, next) => {
 });
 
 app.use("/files", fileRoutes);
+app.use("/app", appRoutes);
 
 // express-graphql answers 500 when a top-level field fails, even for a
 // form's field errors. GraphQL over HTTP says JSON answers use 200 and

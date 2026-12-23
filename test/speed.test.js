@@ -141,3 +141,33 @@ test("the pay overview counts every benefit that covers someone today", async ()
   const { data } = await app.gql(LISTS.payOverview, {}, token);
   assert.equal(data.payOverview.find((r) => r.user.id === String(owner.id)).benefit_count, 3);
 });
+
+test("who has read an announcement or a document takes no more queries for more people", async () => {
+  const base = { company_id: owner.company_id };
+  const as = (fn) => tenancy.runAs({ companyId: owner.company_id, userId: owner.id }, fn);
+  const file = await as(() => models.File.create({ ...base, bucket: "private", path: "h.pdf", area: "documents", original_name: "h.pdf", content_type: "application/pdf", status: "ready", size: 1, uploaded_by: owner.id }));
+  const [a, doc] = await as(() => Promise.all([
+    models.Announcement.create({ ...base, title: "Hello", body: "Hello", category: "news", audience: "everyone", status: "published", published_at: new Date(), created_by: owner.id }),
+    models.CompanyDocument.create({ ...base, title: "Handbook", shared_with: "everyone", must_read: true, file_id: file.id, created_by: owner.id }),
+  ]));
+  const user = "user { id avatar { id } roles { id } job { job_title } departments { department { name } } }";
+  const lists = {
+    announcement: `{ list: announcementReaders(id: ${a.id}) { ${user} read_at } }`,
+    document: `{ list: documentReadStatus(id: ${doc.id}) { ${user} confirmed_at } }`,
+  };
+  const run = async (q) => {
+    const r = await counted(() => app.gql(q, {}, token));
+    assert.equal(r.result.errors, undefined, JSON.stringify(r.result.errors));
+    return { n: r.n, people: r.result.data.list.length };
+  };
+  const few = {};
+  for (const [k, q] of Object.entries(lists)) few[k] = await run(q);
+  await as(async () => {
+    for (let i = 0; i < 5; i += 1) await models.User.create({ ...base, email: `r${i}@example.com`, first_name: `R${i}`, last_name: "Reader", status: "active" });
+  });
+  for (const [k, q] of Object.entries(lists)) {
+    const more = await run(q);
+    assert.equal(more.people, few[k].people + 5);
+    assert.ok(more.n <= few[k].n, `${k}: ${few[k].n} then ${more.n}`);
+  }
+});
