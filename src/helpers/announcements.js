@@ -2,6 +2,7 @@ const { models } = require("../../database/models");
 const RequestError = require("../utils/RequestError");
 const { departmentsAbove, withSubDepartments } = require("./documents");
 const { asPage } = require("./peoplePage");
+const { push } = require("./push");
 const { sendQuietly, escapeHtml, webUrl } = require("./email");
 
 const { Announcement, AnnouncementRead, Department, DepartmentMember, User } = models;
@@ -153,6 +154,12 @@ async function publish(ctx, id) {
   await a.update({ status: "published", published_at: new Date() });
   // The author has read it
   await AnnouncementRead.findOrCreate({ where: { announcement_id: a.id, user_id: ctx.user.id } });
+  // Phones, the first time only, whether or not it's emailed
+  if (!a.pushed_at) {
+    await a.update({ pushed_at: new Date() });
+    const ids = (await audienceOf(a)).map((u) => u.id).filter((uid) => uid !== ctx.user.id);
+    push(ids, "announcements", { title: "New announcement", body: a.title, url: `/announcements/${a.id}` });
+  }
   if (a.send_email && !a.emailed_at) {
     const people = (await audienceOf(a)).filter((u) => u.id !== ctx.user.id);
     const body = escapeHtml(a.body).replace(/\r?\n/g, "<br />");

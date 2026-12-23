@@ -4,6 +4,7 @@ const { sequelize, models } = require("../../database/models");
 const tenancy = require("../utils/tenancy");
 const RequestError = require("../utils/RequestError");
 const { signAccess, ACCESS_TTL } = require("./jwt");
+const { forgetDevices } = require("./push");
 
 const { AuthToken, User } = models;
 
@@ -58,11 +59,14 @@ async function withToken(token, kind, fn) {
 }
 
 // Marks a person's live tokens of these kinds used, e.g. old reset links
-const retireTokens = (userId, kinds, transaction) =>
-  AuthToken.update(
+// (ending their sign-ins also stops notifications on those devices)
+async function retireTokens(userId, kinds, transaction) {
+  if ([kinds].flat().includes("refresh")) await forgetDevices(userId, transaction);
+  return AuthToken.update(
     { used_at: new Date() },
     { where: { user_id: userId, kind: kinds, used_at: null }, transaction },
   );
+}
 
 // 👉 Passwords: the rules are in passwords.js
 const { passwordErrors } = require("./passwords");

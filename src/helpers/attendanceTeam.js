@@ -499,7 +499,13 @@ async function notifyRequested(company, c) {
   const email = require("./email");
   const employee = await User.findByPk(c.user_id);
   const to = c.approver_id ? [await User.findByPk(c.approver_id)].filter((u) => u?.status === "active") : await hrPeople();
-  for (const u of to.filter((u) => Number(u.id) !== Number(c.user_id))) {
+  const others = to.filter((u) => Number(u.id) !== Number(c.user_id));
+  await require("./push").push(others.map((u) => u.id), "approvals", {
+    title: "Attendance to approve",
+    body: `${nameOf(employee)} asked for a correction: ${longDate(c.date)}`,
+    url: "/attendance/corrections",
+  });
+  for (const u of others) {
     await email.sendEmail(company, u.email, "attendanceCorrectionRequested", {
       recipient: u.first_name,
       employee: nameOf(employee),

@@ -24,6 +24,7 @@ module.exports = (sequelize, DataTypes) => {
       send_email: { type: DataTypes.BOOLEAN, defaultValue: false },
       published_at: DataTypes.DATE,
       emailed_at: DataTypes.DATE,
+      pushed_at: DataTypes.DATE,
       author_id: DataTypes.INTEGER,
     },
     { sequelize, modelName: "Announcement", tableName: "announcements" },

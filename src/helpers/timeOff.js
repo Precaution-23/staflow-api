@@ -535,6 +535,7 @@ function notify(fn, ...args) {
 }
 
 const email = () => require("./email");
+const push = (...args) => require("./push").push(...args);
 const people = (ids) => User.findAll({ where: { id: ids.filter(Boolean) } });
 const byId = (users, id) => users.find((u) => Number(u.id) === Number(id)) ?? null;
 const quote = (note) => (note ? `<p><em>“${email().escapeHtml(note)}”</em></p>` : "");
@@ -572,8 +573,14 @@ async function notifyRequested(company, request) {
       : "",
     button: { label: "Review the request", url: email().webUrl("/time-off/approvals") },
   };
-  for (const [to, first] of await deciders(request, request.user_id)) {
-    await email().sendEmail(company, to.email, "timeOffRequested", { ...vars, recipient: first });
+  const to = await deciders(request, request.user_id);
+  await push(to.map(([u]) => u.id), "approvals", {
+    title: "Time off to approve",
+    body: `${vars.employee} asked for time off: ${vars.when}`,
+    url: "/time-off/approvals",
+  });
+  for (const [u, first] of to) {
+    await email().sendEmail(company, u.email, "timeOffRequested", { ...vars, recipient: first });
   }
 }
 
@@ -583,10 +590,12 @@ async function notifyDecided(company, request) {
   const us = await people([request.user_id, request.decided_by]);
   const employee = byId(us, request.user_id);
   if (!employee || Number(employee.id) === Number(request.decided_by)) return;
+  const outcome = request.status === "approved" ? "approved" : "declined";
+  await push([employee.id], "time_off", { title: `Time off ${outcome}`, body: `Your time off was ${outcome}: ${whenText(request)}`, url: "/time-off" });
   await email().sendEmail(company, employee.email, "timeOffDecided", {
     ...requestVars(request, type, employee),
     first_name: employee.first_name,
-    outcome: request.status === "approved" ? "approved" : "declined",
+    outcome,
     decider: nameOf(byId(us, request.decided_by)),
     note_html: quote(request.decision_note),
     button: { label: "See your time off", url: email().webUrl("/time-off") },
@@ -599,6 +608,7 @@ async function notifyRecorded(company, request) {
   const us = await people([request.user_id, request.created_by]);
   const employee = byId(us, request.user_id);
   if (!employee || employee.status !== "active") return;
+  await push([employee.id], "time_off", { title: "Time off added", body: `HR added time off for you: ${whenText(request)}`, url: "/time-off" });
   await email().sendEmail(company, employee.email, "timeOffRecorded", {
     ...requestVars(request, type, employee),
     first_name: employee.first_name,
@@ -632,6 +642,7 @@ async function notifyCancelled(company, request) {
     await email().sendEmail(company, decider.email, "timeOffCancelled", { ...vars, recipient: decider.first_name });
   }
   if (employee && !own && employee.status === "active") {
+    await push([employee.id], "time_off", { title: "Time off cancelled", body: `Your time off was cancelled: ${whenText(request)}`, url: "/time-off" });
     await email().sendEmail(company, employee.email, "timeOffCancelledForEmployee", {
       ...vars,
       first_name: employee.first_name,

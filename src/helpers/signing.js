@@ -9,6 +9,7 @@ const { inspectPdf, buildCompletedPdf, sha256 } = require("./signingPdf");
 const { managerOf } = require("./orgChart");
 const { withSubDepartments } = require("./documents");
 const { sendQuietly, webUrl, escapeHtml } = require("./email");
+const { push } = require("./push");
 const outsideLinks = require("./signingOutside");
 
 const { SigningRequest, SigningSigner, SigningField, UserSignature, File, User, DepartmentMember, DocumentCategory, PersonalDocument, Company } =
@@ -458,6 +459,12 @@ const paragraph = (text) => (text ? `<p>${escapeHtml(text).replace(/\r?\n/g, "<b
 // company get their private link, which then works for another 30 days.
 async function askSigners(company, request, signers, { reminder = false, sender = null } = {}) {
   const due = dueText(request);
+  // (people outside the company have no StaFlow to open)
+  push(signers.filter((s) => !s.outside).map((s) => s.user_id), "signing", {
+    title: reminder ? "Still to sign" : "Document to sign",
+    body: `You have a document to sign${due ? ` by ${due}` : ""}`,
+    url: `/documents/sign/${request.id}`,
+  });
   for (const s of signers) {
     if (!s.email) continue;
     if (s.outside) await s.update({ link_expires_at: outsideLinks.linkUntil() });
@@ -1006,6 +1013,7 @@ async function autoReminders(companyId, today) {
 }
 
 module.exports = {
+  askSigners,
   FIELD_TYPES,
   SIGNATURE_TYPES,
   ROLE_KINDS,
